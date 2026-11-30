@@ -39,6 +39,7 @@
 #include "utils.h"
 
 #include <libaegisub/audio/provider.h>
+#include <libaegisub/exception.h>
 #include <libaegisub/log.h>
 
 #ifdef __WINDOWS__
@@ -62,7 +63,8 @@
 
 namespace {
 class OpenALPlayer final : public AudioPlayer, wxTimer {
-	std::unique_ptr<agi::AudioProvider> provider;
+	std::unique_ptr<agi::AudioProvider> downmix_provider;
+	agi::AudioProvider *provider;
 
 	/// Number of OpenAL buffers to use
 	static const ALsizei num_buffers = 8;
@@ -123,8 +125,13 @@ public:
 	void SetVolume(double vol) override { volume = vol; }
 };
 
+bool NeedsDownmix(agi::AudioProvider *source_provider) {
+	return source_provider->GetChannels() > 2;
+}
+
 OpenALPlayer::OpenALPlayer(agi::AudioProvider *source_provider)
-: provider(agi::CreateMonoDownmixAudioProvider(source_provider))
+: downmix_provider(NeedsDownmix(source_provider) ? agi::CreateMonoDownmixAudioProvider(source_provider) : nullptr)
+, provider(downmix_provider.get() ? downmix_provider.get() : source_provider)
 , samplerate(provider->GetSampleRate())
 , bpf(provider->GetChannels() * provider->GetBytesPerSample())
 {
@@ -249,7 +256,20 @@ void OpenALPlayer::FillBuffers(ALsizei count)
 
 		cur_frame += fill_len;
 
-		alBufferData(buffers[buf_first_free], AL_FORMAT_MONO16, &decode_buffer[0], decode_buffer.size(), samplerate);
+		ALenum format;
+		assert(provider->GetBytesPerSample() == 2);
+		switch (provider->GetChannels()) {
+			case 1:
+				format = AL_FORMAT_MONO16;
+				break;
+			case 2:
+				format = AL_FORMAT_STEREO16;
+				break;
+			default:
+				throw agi::InternalError("Impossible channel count for OpenAL audio player");
+		}
+
+		alBufferData(buffers[buf_first_free], format, &decode_buffer[0], decode_buffer.size(), samplerate);
 		alSourceQueueBuffers(source, 1, &buffers[buf_first_free]); // FIXME: collect buffer handles and queue all at once instead of one at a time?
 		buf_first_free = (buf_first_free + 1) % num_buffers;
 		--buffers_free;
