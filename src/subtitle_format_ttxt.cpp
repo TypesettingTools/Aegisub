@@ -254,7 +254,7 @@ void TTXTSubtitleFormat::ConvertToTTXT(AssFile &file) const {
 	RecombineOverlaps(file);
 	MergeIdentical(file);
 	StripTags(file);
-	ConvertNewlines(file, "\r\n");
+	ConvertNewlines(file, "\n");
 
 	// Find last line
 	agi::Time lastTime;

@@ -31,7 +31,7 @@ AssAttachment::AssAttachment(std::string const& data, AssEntryGroup group)
 , group(group)
 {
 	std::string filename_str = data.substr(10);
-	const auto pos = filename_str.find("\r\n");
+	const auto pos = filename_str.find("\n");
 	if (pos != std::string::npos)
 		filename_str.resize(pos);
 
@@ -49,7 +49,7 @@ AssAttachment::AssAttachment(agi::fs::path const& name, AssEntryGroup group)
 
 	agi::read_file_mapping file(name);
 	auto buff = file.read();
-	entry_data = agi::Str(group == AssEntryGroup::FONT ? "fontname: " : "filename: ", filename.get(), "\r\n",
+	entry_data = agi::Str(group == AssEntryGroup::FONT ? "fontname: " : "filename: ", filename.get(), "\n",
 		agi::ass::UUEncode(buff));
 }
 

@@ -565,7 +565,7 @@ void DialogStyleManager::CopyToClipboard(wxListBox *list, T const& v) {
 
 	std::string data;
 	for(size_t i = 0; i < selections.size(); ++i) {
-		if (i) data += "\r\n";
+		if (i) data += "\n";
 		AssStyle *s = v[selections[i]];
 		s->UpdateData();
 		data += s->GetEntryData();

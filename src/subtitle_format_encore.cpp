@@ -61,7 +61,7 @@ void EncoreSubtitleFormat::WriteFile(const AssFile *src, agi::fs::path const& fi
 	RecombineOverlaps(copy);
 	MergeIdentical(copy);
 	StripTags(copy);
-	ConvertNewlines(copy, "\r\n");
+	ConvertNewlines(copy, "\n");
 
 	// Encore wants ; for NTSC and : for PAL
 	// The manual suggests no other frame rates are supported
