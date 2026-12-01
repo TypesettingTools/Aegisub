@@ -153,4 +153,4 @@ Some documentation for developers is available in [docs/developer_docs.md](docs/
 ## License
 
 All files in this repository are licensed under various GPL-compatible BSD-style licenses; see LICENCE and the individual source files for more information.
-The official Windows and OS X builds are GPLv2 due to including fftw3.
+The official Windows and OS X builds are GPLv2 due to statically linking LGPL libraries.
