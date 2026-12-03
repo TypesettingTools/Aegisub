@@ -1,3 +1,13 @@
+# Subbl
+
+Subbl is a work-in-progress fork of [Aegisub](https://github.com/TypesettingTools/Aegisub), reshaped into an editor for typesetting and translating comics, manga and webtoons. It keeps Aegisub's ASS format, libass text rendering and Lua automation compatibility, and replaces the video and audio parts with image pages.
+
+Status: planning and early experiments. Nothing here is a working comic editor yet. Start with [docs/subbl](docs/subbl/README.md).
+
+Subbl is not affiliated with or endorsed by the Aegisub project or its contributors. The original Aegisub source, its copyright notices and its [licence](LICENCE) are kept unchanged. Everything below this line is the original Aegisub README.
+
+---
+
 # Aegisub
 
 For binaries and general information [see the homepage](http://aegisub.org).
