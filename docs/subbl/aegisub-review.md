@@ -26,7 +26,7 @@ The plan looks feasible. The ASS model, the format readers/writers and the libas
 - Plan: replace `agi::Context` in the host with a narrow interface and stub the video/audio/keyframe members. The spike should list exactly which Context members are used.
 
 ### Export
-- `subtitle_format_txt.cpp` and `dialog_export.cpp`: formats are chosen by file extension through `SubtitleFormat`; export filters only transform the ASS file. "Export as TXT as a filter" does not fit this. Preferred: a TXT `SubtitleFormat` selectable in the Export dialog. Needs a design decision.
+
 
 ### GUI
 - `visual_tool` closure is 36 files with 8 wx. The visual tools will be rewritten in Qt; the math can be reused.

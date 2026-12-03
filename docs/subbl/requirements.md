@@ -62,7 +62,7 @@ New subtitles, Open a subtitles file, Save the current subtitles, Zoom image in,
 
 File, Edit, Subtitle, View, Automation and Help keep all functions that do not need audio, video, time or frames. The Timing and Audio menus are removed. Karaoke functions are removed.
 
-File menu: New Subtitles (Ctrl-N), Open Subtitles... (Ctrl-O), Open Subtitles with Charset..., Open Autosaved Subtitles..., Save Subtitles (Ctrl-S), Save Subtitles as... (Ctrl-Shift-S), Export Subtitles..., Recent, Properties..., Attachments..., Fonts Collector..., New Window, Exit (Ctrl-Q). Open Subtitles from Video is removed. Export Subtitles... opens the Export dialog (section 12). The toolbar and the screen controls have no export button.
+File menu: New Subtitles (Ctrl-N), Open Subtitles... (Ctrl-O), Open Subtitles with Charset..., Open Autosaved Subtitles..., Save Subtitles (Ctrl-S), Save Subtitles as... (Ctrl-Shift-S), Export Subtitles..., Recent, Properties..., Attachments..., Fonts Collector..., New Window, Exit (Ctrl-Q). Open Subtitles from Video is removed. Export Subtitles... opens the Export dialog (section 12), which also offers TXT as an output format. The toolbar and the screen controls have no export button.
 
 Screen menu (was Video): Open Image(s), Close Image(s), Recent; Detach Screen; Set Zoom; Reset Screen Pan. Removed: Use Dummy Video, Show Video Details, all timecode entries, keyframes section, Override AR, Show Overscan Mask, Jump to entries.
 
@@ -127,8 +127,8 @@ No timecodes exist, so animated tags have no meaning.
 
 ## 12. Export and TXT
 
-- File > Export Subtitles... opens the Export dialog as in Aegisub: Filters list with checkboxes (Move Up, Move Down, Select All, Select None), description box, Text encoding dropdown. Kept filters: Clean Tags ("Clean subtitle lines by re-arranging ASS tags and override blocks within the lines") and Fix Styles ("Fixes styles by replacing any style that isn't available on file with Default."). Removed: Karaoke template, Transform Framerate. New: Export as TXT.
-- **Open design question:** in Aegisub, filters only transform the ASS file and the output format is chosen by file extension through `SubtitleFormat`. Export as TXT is therefore better implemented as a `SubtitleFormat` (`.txt`) with the dialog exposing it as an option, rather than as a filter. See aegisub-review.md.
+- File > Export Subtitles... opens the Export dialog as in Aegisub: Filters list with checkboxes (Move Up, Move Down, Select All, Select None), description box, Text encoding dropdown. Kept filters: Clean Tags ("Clean subtitle lines by re-arranging ASS tags and override blocks within the lines") and Fix Styles ("Fixes styles by replacing any style that isn't available on file with Default."). Removed: Karaoke template, Transform Framerate. No TXT filter; TXT is an output format (below).
+- **Decision:** Export as TXT is a `SubtitleFormat` (`.txt`), not a filter. In Aegisub, filters only transform the ASS file and the output format is chosen by file extension through `SubtitleFormat`, so a TXT writer fits there. The Export dialog offers it as a format option (for example an Output format dropdown with ASS and TXT); when TXT is chosen, the filters that only make sense for ASS output (Clean Tags, Fix Styles) are skipped and the Text encoding dropdown still applies.
 - TXT content: only text lines (layer 1 with a serial number), ordered by serial number, one empty line between them; plain subtitle lines not exported.
 - Override tags removed; `\N` and `\n` become a space, so one bubble's text is one line; commented lines skipped.
 - Encoding: all Aegisub encodings plus an extra entry, Unicode (UTF-8 with BOM), the default. The choice is saved in settings and applies to ASS and TXT output. Line-ending choice is a possible addition.
