@@ -155,7 +155,7 @@ bool update_ycbcr_matrix(AssFile *file, const AsyncVideoProvider *new_provider, 
 		// Warn on an untagged matrix but not on an untagged range:
 		// No sane player will ever guess a full range, so an untagged range is not really an issue in practice.
 
-		wxMessageBox(
+		int result = wxMessageBox(
 			fmt_tl(
 			/* TRANSLATORS: Keep the space between the two line breaks; it's required for the message
 			                to display correctly on Windows. */
@@ -164,7 +164,12 @@ bool update_ycbcr_matrix(AssFile *file, const AsyncVideoProvider *new_provider, 
 			"This may make the video appear with different colors in different media players and can prevent subtitle colors from matching video colors."
 			"\n \n"
 			"Consider tagging your video with a color matrix to ensure that your video displays consistently in all players and that subtitle colors can reliably match video colors."
-			, ycbcr::matrix_to_string(guessCM)), _("Untagged video"), wxICON_WARNING | wxOK | wxCENTER);
+			, ycbcr::matrix_to_string(guessCM)), _("Untagged video"), wxICON_WARNING | wxOK | wxHELP | wxCENTER);
+
+		if (result == wxHELP)
+			// FIXME: Clicking Help still closes the dialog, but this seems hard to avoid
+			// without a fully custom dialog.
+			HelpButton::OpenPage("Resolution and Matrix");
 	}
 
 	if (new_provider->IsHDRorWCG() && OPT_GET("Video/HDR Video Warning")->GetBool()) {
