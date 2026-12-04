@@ -48,7 +48,7 @@ std::string UUEncode(std::span<const char> data, bool insert_linebreaks) {
 
 			if (insert_linebreaks && ++written == 80 && pos + 3 < data.size()) {
 				written = 0;
-				ret += "\r\n";
+				ret += "\n";
 			}
 		}
 	}

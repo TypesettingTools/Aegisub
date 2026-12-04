@@ -553,7 +553,7 @@ struct edit_find_replace final : public Command {
 static void copy_lines(agi::Context *c) {
 	SetClipboard(join(c->selectionController->GetSortedSelection()
 		| transformed(static_cast<std::string(*)(AssDialogue*)>([](AssDialogue *d) { return d->GetEntryData(); })),
-		"\r\n"));
+		"\n"));
 }
 
 static void delete_lines(agi::Context *c, wxString const& commit_message) {
