@@ -314,7 +314,7 @@ TEST(lagi_audio, stereo_downmix) {
 	};
 
 	AudioProvider inner;
-	auto provider = agi::CreateMonoDownmixAudioProvider(&inner);
+	auto provider = agi::CreateDownmixAudioProvider(&inner, 1);
 	EXPECT_EQ(1, provider->GetChannels());
 
 	int16_t samples[100];
@@ -556,4 +556,126 @@ TEST(lagi_audio, wave64_truncated) {
 	}
 
 	agi::fs::Remove(path);
+}
+
+template<typename Sample>
+struct StereoTestAudioProvider : TestAudioProvider<Sample, 2> {
+	using TestAudioProvider<Sample, 2>::TestAudioProvider;
+
+	void FillBuffer(void *buf, int64_t start, int64_t count) const override {
+		auto out = static_cast<Sample *>(buf);
+		for (int64_t frame = start; frame < start + count; ++frame) {
+			*out++ = static_cast<Sample>(2 * frame + this->bias);
+			*out++ = static_cast<Sample>(2 * frame + this->bias + 1);
+		}
+	}
+};
+
+TEST(lagi_audio, stereo_volume_applies_to_every_channel) {
+	StereoTestAudioProvider<int16_t> provider(1, 48000);
+	int16_t samples[8];
+	provider.GetAudioWithVolume(samples, 100, 4, 0.);
+	for (auto sample : samples) EXPECT_EQ(0, sample);
+	provider.GetAudioWithVolume(samples, 100, 4, 2.);
+	for (int i = 0; i < 8; ++i) EXPECT_EQ((200 + i) * 2, samples[i]);
+
+	provider.bias = -208;
+	provider.GetAudioWithVolume(samples, 100, 4, 0.5);
+	for (int i = 0; i < 8; ++i) EXPECT_EQ((-9 + i) / 2, samples[i]);
+}
+
+TEST(lagi_audio, surround_downmix_routes_5_1_to_mono_and_stereo) {
+	struct SurroundProvider : agi::AudioProvider {
+		SurroundProvider() {
+			channels = 6;
+			num_sample_frames = decoded_sample_frames = 7;
+			sample_rate = 48000;
+			bytes_per_sample = 2;
+		}
+
+		void FillBuffer(void *buf, int64_t start, int64_t count) const override {
+			auto out = static_cast<int16_t *>(buf);
+			// Isolate each speaker in turn, then peak on all channels together.
+			for (int64_t frame = start; frame < start + count; ++frame)
+				for (int channel = 0; channel < channels; ++channel)
+					*out++ = frame == channel || frame == channels ? 32767 : 0;
+		}
+	};
+
+	SurroundProvider surround;
+	auto provider = agi::CreateDownmixAudioProvider(&surround, 2);
+	ASSERT_EQ(2, provider->GetChannels());
+	int16_t samples[14];
+	provider->GetAudio(samples, 0, 7);
+	EXPECT_GT(samples[0], 0); // Front left
+	EXPECT_EQ(samples[1], 0);
+	EXPECT_EQ(samples[2], 0); // Front right
+	EXPECT_EQ(samples[3], samples[0]);
+	EXPECT_GT(samples[4], 0); // Front center
+	EXPECT_EQ(samples[4], samples[5]);
+	EXPECT_EQ(samples[6], 0); // LFE
+	EXPECT_EQ(samples[7], 0);
+	EXPECT_EQ(samples[8], samples[4]); // Surround left
+	EXPECT_EQ(samples[9], 0);
+	EXPECT_EQ(samples[10], 0); // Surround right
+	EXPECT_EQ(samples[11], samples[5]);
+	EXPECT_GE(samples[12], 32766); // No clipping or wraparound
+	EXPECT_EQ(samples[12], samples[13]);
+
+	auto mono = agi::CreateDownmixAudioProvider(&surround, 1);
+	ASSERT_EQ(1, mono->GetChannels());
+	int16_t mono_samples[7];
+	mono->GetAudio(mono_samples, 0, 7);
+	for (int i = 0; i < 7; ++i)
+		EXPECT_NEAR(mono_samples[i], (samples[2 * i] + samples[2 * i + 1]) / 2., 1);
+
+	// Center reaches both sides of the stereo mix. LFE reaches neither.
+	EXPECT_GT(mono_samples[2], mono_samples[0]);
+	EXPECT_GT(mono_samples[0], mono_samples[4]);
+	EXPECT_EQ(mono_samples[3], 0);
+}
+
+TEST(lagi_audio, stereo_padding_and_sample_doubling) {
+	auto provider = agi::CreateConvertAudioProvider(
+		std::make_unique<StereoTestAudioProvider<int16_t>>(1, 24000));
+	ASSERT_EQ(2, provider->GetChannels());
+	ASSERT_EQ(48000, provider->GetSampleRate());
+	for (int64_t start = -1; start < 8; ++start) {
+		for (int count = 1; count <= 7; ++count) {
+			std::vector<int16_t> samples(count * 2 + 2, 12345);
+			provider->GetAudio(samples.data(), start, count);
+			for (int i = 0; i < count; ++i) {
+				int frame = start + i;
+				EXPECT_EQ(frame < 0 ? 0 : frame, samples[i * 2]);
+				EXPECT_EQ(frame < 0 ? 0 : frame + 1, samples[i * 2 + 1]);
+			}
+			EXPECT_EQ(12345, samples[count * 2]);
+			EXPECT_EQ(12345, samples[count * 2 + 1]);
+		}
+	}
+}
+
+static void CheckStereoCache(agi::AudioProvider &provider) {
+	while (provider.GetDecodedSampleFrames() != provider.GetNumSampleFrames())
+		agi::util::sleep_for(0);
+	ASSERT_EQ(2, provider.GetChannels());
+	const int64_t start = (1 << 22) / 4 - 128;
+	uint16_t samples[1024];
+	provider.GetAudio(samples, start, 512); // Cross a 4 MiB cache block boundary.
+	for (int i = 0; i < 1024; ++i)
+		ASSERT_EQ(static_cast<uint16_t>(start * 2 + i), samples[i]);
+	provider.GetAudio(samples, provider.GetNumSampleFrames() - 2, 512);
+	for (int i = 4; i < 1024; ++i) ASSERT_EQ(0, samples[i]);
+}
+
+TEST(lagi_audio, stereo_ram_cache) {
+	auto provider = agi::CreateRAMAudioProvider(
+		std::make_unique<StereoTestAudioProvider<uint16_t>>(90, 48000));
+	CheckStereoCache(*provider);
+}
+
+TEST(lagi_audio, stereo_hd_cache) {
+	auto provider = agi::CreateHDAudioProvider(
+		std::make_unique<StereoTestAudioProvider<uint16_t>>(90, 48000), agi::Path().Decode("?temp"));
+	CheckStereoCache(*provider);
 }

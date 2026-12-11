@@ -19,10 +19,14 @@
 #include <libaegisub/endian.h>
 #include <libaegisub/log.h>
 
+#include <algorithm>
+#include <array>
 #include <limits>
+#include <numbers>
 #include <numeric>
 #include <ranges>
 #include <span>
+#include <string_view>
 
 using namespace agi;
 
@@ -114,7 +118,7 @@ public:
 	}
 };
 
-/// Non-mono 16-bit signed machine-endian -> mono 16-bit signed machine endian converter
+/// Downmix interleaved 16-bit signed machine-endian audio to mono or stereo.
 ///
 /// Unlike the other provider wrappers this wrapper does not take ownership of the inner provider:
 /// The downmix provider is instantiated by consumers (which only get a view of the active provider),
@@ -123,29 +127,74 @@ public:
 /// For now we can still keep track of all the ownerships like this; if it gets even more complicated,
 /// we can give up and switch to just using shared_ptrs everywhere.
 class DownmixAudioProvider final : public AudioProviderWrapper<AudioProvider *> {
-	int src_channels;
+	const int src_channels;
+	std::vector<std::array<double, 2>> gains;
 	mutable std::vector<int16_t> src_buf;
 
 public:
-	DownmixAudioProvider(AudioProvider *src) : AudioProviderWrapper(src) {
-		src_channels = channels;
-		channels = 1;
+	DownmixAudioProvider(AudioProvider *src, int output_channels)
+	: AudioProviderWrapper(src)
+	, src_channels(channels)
+	{
+		if ((output_channels != 1 && output_channels != 2) || output_channels > src_channels)
+			throw AudioProviderError("Invalid channel count for audio downmix");
+		if (src_channels == output_channels) return;
+
+		gains.resize(src_channels);
+
+		// The generic provider has no speaker metadata. Assume front L/R and
+		// common surround orders, and center extra channels for unknown counts.
+		// The defaults below are 3.0, quad, 5.0, 5.1, 6.1, and 7.1.
+		static constexpr std::string_view extra_channels[] = {
+			"C", "LR", "CLR", "C-LR", "C-CLR", "C-LRLR"
+		};
+		auto layout = src_channels >= 3 && src_channels <= 8 ? extra_channels[src_channels - 3] : std::string_view{};
+		constexpr double surround_gain = std::numbers::sqrt2 / 2;
+		gains[0] = {1, 0};
+		gains[1] = {0, 1};
+
+		std::array<double, 2> totals{1, 1};
+		for (size_t i = 0; i < gains.size() - 2; ++i) {
+			char speaker = i < layout.size() ? layout[i] : 'C';
+			auto &gain = gains[i + 2];
+			// A dash marks LFE, which is omitted from both mixes.
+			gain = {speaker == 'R' || speaker == '-' ? 0. : surround_gain,
+			        speaker == 'L' || speaker == '-' ? 0. : surround_gain};
+			totals[0] += gain[0];
+			totals[1] += gain[1];
+		}
+
+		// Leave enough headroom for all speakers to peak at the same time.
+		double max_gain = std::max(totals[0], totals[1]);
+		for (auto &gain : gains) {
+			// Mono folds the stereo matrix together before quantizing samples.
+			if (output_channels == 1)
+				gain[0] = (gain[0] + gain[1]) / 2;
+
+			gain[0] /= max_gain;
+			gain[1] /= max_gain;
+		}
+
+		channels = output_channels;
 	}
 
 	void FillBuffer(void *buf, int64_t start, int64_t count) const override {
-		if (src_channels == 1)
+		if (channels == src_channels)
 			return source->GetAudio(buf, start, count);
 
 		src_buf.resize(count * src_channels);
 		source->GetAudio(&src_buf[0], start, count);
 
 		auto dst = static_cast<int16_t*>(buf);
-		// Just average the channels together
-		while (count-- > 0) {
-			int sum = 0;
-			for (int c = 0; c < src_channels; ++c)
-				sum += src_buf[count * src_channels + c];
-			dst[count] = static_cast<int16_t>(sum / src_channels);
+		auto src = src_buf.data();
+		for (int64_t frame = 0; frame < count; ++frame, src += src_channels) {
+			for (int output = 0; output < channels; ++output) {
+				double sample = 0;
+				for (int channel = 0; channel < src_channels; ++channel)
+					sample += src[channel] * gains[channel][output];
+
+				*dst++ = static_cast<int16_t>(sample);
+			}
 		}
 	}
 };
@@ -216,8 +265,8 @@ std::unique_ptr<AudioProvider> CreateConvertAudioProvider(std::unique_ptr<AudioP
 	return provider;
 }
 
-std::unique_ptr<AudioProvider> CreateMonoDownmixAudioProvider(AudioProvider *provider) {
-	return std::make_unique<DownmixAudioProvider>(provider);
+std::unique_ptr<AudioProvider> CreateDownmixAudioProvider(AudioProvider *provider, int output_channels) {
+	return std::make_unique<DownmixAudioProvider>(provider, output_channels);
 }
 
 }

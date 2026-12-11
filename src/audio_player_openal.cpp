@@ -130,7 +130,7 @@ bool NeedsDownmix(agi::AudioProvider *source_provider) {
 }
 
 OpenALPlayer::OpenALPlayer(agi::AudioProvider *source_provider)
-: downmix_provider(NeedsDownmix(source_provider) ? agi::CreateMonoDownmixAudioProvider(source_provider) : nullptr)
+: downmix_provider(NeedsDownmix(source_provider) ? agi::CreateDownmixAudioProvider(source_provider, 2) : nullptr)
 , provider(downmix_provider.get() ? downmix_provider.get() : source_provider)
 , samplerate(provider->GetSampleRate())
 , bpf(provider->GetChannels() * provider->GetBytesPerSample())
@@ -139,7 +139,7 @@ OpenALPlayer::OpenALPlayer(agi::AudioProvider *source_provider)
 	if (!device) throw AudioPlayerOpenError("Failed opening default OpenAL device");
 
 	// Determine buffer length
-	decode_buffer.resize(samplerate * bpf / num_buffers / 2); // buffers for half a second of audio
+	decode_buffer.resize((samplerate / num_buffers / 2) * bpf); // half a second, in whole sample frames
 }
 
 OpenALPlayer::~OpenALPlayer()
