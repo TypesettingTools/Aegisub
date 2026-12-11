@@ -314,7 +314,7 @@ TEST(lagi_audio, stereo_downmix) {
 	};
 
 	AudioProvider inner;
-	auto provider = agi::CreateMonoDownmixAudioProvider(&inner);
+	auto provider = agi::CreateDownmixAudioProvider(&inner, 1);
 	EXPECT_EQ(1, provider->GetChannels());
 
 	int16_t samples[100];
