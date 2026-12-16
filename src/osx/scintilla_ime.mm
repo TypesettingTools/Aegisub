@@ -25,13 +25,16 @@
 @interface IMEState : NSObject
 @property (nonatomic) NSRange markedRange;
 @property (nonatomic) bool undoActive;
+@property (nonatomic) bool handledByIME;
+@property (nonatomic) bool doCommandCalled;
+@property (nonatomic) bool suppressEmulatedKeyDown;
 @end
 
 @implementation IMEState
 - (id)init {
     self = [super init];
-    self.markedRange = NSMakeRange(NSNotFound, 0);
-    self.undoActive = false;
+    if (self)
+        self.markedRange = NSMakeRange(NSNotFound, 0);
     return self;
 }
 @end
@@ -57,6 +60,32 @@
 - (void)invalidate {
     self.state.markedRange = NSMakeRange(NSNotFound, 0);
     [self.inputContext discardMarkedText];
+}
+
+- (void)keyDown:(NSEvent *)event {
+    auto state = self.state;
+    state.suppressEmulatedKeyDown = false;
+    [super keyDown:event];
+    state.suppressEmulatedKeyDown = false;
+}
+
+- (void)interpretKeyEvents:(NSArray<NSEvent *> *)eventArray {
+    auto state = self.state;
+    BOOL hadMarkedText = [self hasMarkedText];
+    state.handledByIME = false;
+    state.doCommandCalled = false;
+    [super interpretKeyEvents:eventArray];
+    // wxWidgetCocoaImpl::DoHandleKeyEvent emulates a wxEVT_KEY_DOWN when
+    // neither doCommandBySelector: nor a direct insertText: sends one.
+    // Suppress that emulated event if the IME consumed the key (e.g. Backspace
+    // or arrow keys during composition) so Scintilla does not run it twice.
+    if (!state.doCommandCalled && (hadMarkedText || state.handledByIME || [self hasMarkedText]))
+        state.suppressEmulatedKeyDown = true;
+}
+
+- (void)doCommandBySelector:(SEL)aSelector {
+    self.state.doCommandCalled = true;
+    [super doCommandBySelector:aSelector];
 }
 
 #pragma mark - NSTextInputClient
@@ -108,6 +137,7 @@
 }
 
 - (void)insertText:(id)str replacementRange:(NSRange)replacementRange {
+    self.state.handledByIME = true;
     [self unmarkText];
     [super insertText:str replacementRange:replacementRange];
 }
@@ -131,6 +161,7 @@
 
     auto stc = self.stc;
     auto state = self.state;
+    state.handledByIME = true;
 
     int pos = stc->GetInsertionPoint();
     if (state.markedRange.length > 0) {
@@ -153,9 +184,13 @@
     stc->IndicatorFillRange(pos, utf8len);
 
     // Re-enable undo if we got a zero-length string as that means we're done
-    if (!utf8len && state.undoActive)
-        stc->SetUndoCollection(true);
-    else {
+    if (!utf8len) {
+        state.markedRange = NSMakeRange(NSNotFound, 0);
+        if (state.undoActive) {
+            stc->SetUndoCollection(true);
+            state.undoActive = false;
+        }
+    } else {
         int start = pos;
         // Range is in utf-16 code units
         if (range.location > 0)
@@ -167,11 +202,14 @@
 
 - (void)unmarkText {
     auto state = self.state;
+    state.handledByIME = true;
     if (state.markedRange.length > 0) {
         self.stc->DeleteRange(state.markedRange.location, state.markedRange.length);
         state.markedRange = NSMakeRange(NSNotFound, 0);
-        if (state.undoActive)
+        if (state.undoActive) {
             self.stc->SetUndoCollection(true);
+            state.undoActive = false;
+        }
     }
 }
 
@@ -189,6 +227,15 @@ void inject(wxStyledTextCtrl *ctrl) {
     objc_setAssociatedObject(view, [IMEState class], state,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [state release];
+
+    ctrl->Bind(wxEVT_KEY_DOWN, [ctrl](wxKeyEvent &evt) {
+        auto scintillaView = (ScintillaNSView *)ctrl->GetHandle();
+        if (scintillaView && scintillaView.state.suppressEmulatedKeyDown) {
+            scintillaView.state.suppressEmulatedKeyDown = false;
+            return;
+        }
+        evt.Skip();
+    });
 }
 
 void invalidate(wxStyledTextCtrl *ctrl) {
@@ -196,8 +243,7 @@ void invalidate(wxStyledTextCtrl *ctrl) {
 }
 
 bool process_key_event(wxStyledTextCtrl *ctrl, wxKeyEvent &evt) {
-    if (evt.GetModifiers() != 0) return false;
-    if (evt.GetKeyCode() != WXK_RETURN && evt.GetKeyCode() != WXK_TAB) return false;
+    if (evt.CmdDown()) return false;
     if (![(ScintillaNSView *)ctrl->GetHandle() hasMarkedText]) return false;
 
     evt.Skip();
