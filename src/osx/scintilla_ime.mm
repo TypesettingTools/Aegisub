@@ -18,12 +18,75 @@
 #import <wx/osx/private.h>
 #import <wx/stc/stc.h>
 
+#include <algorithm>
+#include <string_view>
+#include <utility>
+
+namespace {
+struct ByteRange {
+    int start = 0;
+    int length = 0;
+};
+
+// Cocoa's NSTextInputClient uses UTF-16 code unit offsets (NSRange), whereas
+// Scintilla indexes positions by UTF-8 byte offsets.
+std::pair<size_t, NSUInteger> utf8_char_step(unsigned char c) {
+    if (c < 0x80) return {1, 1};
+    if ((c & 0xE0) == 0xC0) return {2, 1};
+    if ((c & 0xF0) == 0xE0) return {3, 1};
+    if ((c & 0xF8) == 0xF0) return {4, 2}; // UTF-16 surrogate pair
+    return {1, 1};
+}
+
+NSUInteger utf8_byte_to_utf16(std::string_view text, size_t byte_pos) {
+    size_t limit = std::min(byte_pos, text.size());
+    NSUInteger utf16 = 0;
+    for (size_t i = 0; i < limit; ) {
+        auto [char_bytes, char_utf16] = utf8_char_step(static_cast<unsigned char>(text[i]));
+        if (i + char_bytes > limit)
+            break;
+        i += char_bytes;
+        utf16 += char_utf16;
+    }
+    return utf16;
+}
+
+size_t utf16_to_utf8_byte(std::string_view text, NSUInteger utf16_pos) {
+    NSUInteger utf16 = 0;
+    size_t i = 0;
+    while (i < text.size() && utf16 < utf16_pos) {
+        auto [char_bytes, char_utf16] = utf8_char_step(static_cast<unsigned char>(text[i]));
+        if (i + char_bytes > text.size())
+            return text.size();
+        if (utf16 + char_utf16 > utf16_pos)
+            break;
+        i += char_bytes;
+        utf16 += char_utf16;
+    }
+    return i;
+}
+
+NSRange utf8_range_to_utf16(std::string_view text, size_t start_byte, size_t byte_len) {
+    size_t start = std::min(start_byte, text.size());
+    size_t len = std::min(byte_len, text.size() - start);
+    return NSMakeRange(
+        utf8_byte_to_utf16(text, start),
+        utf8_byte_to_utf16(text.substr(start, len), len));
+}
+
+ByteRange utf16_range_to_utf8(std::string_view text, NSRange utf16_range) {
+    size_t start = utf16_to_utf8_byte(text, utf16_range.location);
+    size_t len = utf16_to_utf8_byte(text.substr(start), utf16_range.length);
+    return {static_cast<int>(start), static_cast<int>(len)};
+}
+}
+
 // from src/osx/cocoa/window.mm
 @interface wxNSView : NSView <NSTextInputClient> { }
 @end
 
 @interface IMEState : NSObject
-@property (nonatomic) NSRange markedRange;
+@property (nonatomic) NSRange markedByteRange;
 @property (nonatomic) bool undoActive;
 @property (nonatomic) bool handledByIME;
 @property (nonatomic) bool doCommandCalled;
@@ -34,7 +97,7 @@
 - (id)init {
     self = [super init];
     if (self)
-        self.markedRange = NSMakeRange(NSNotFound, 0);
+        self.markedByteRange = NSMakeRange(NSNotFound, 0);
     return self;
 }
 @end
@@ -58,7 +121,7 @@
 }
 
 - (void)invalidate {
-    self.state.markedRange = NSMakeRange(NSNotFound, 0);
+    self.state.markedByteRange = NSMakeRange(NSNotFound, 0);
     [self.inputContext discardMarkedText];
 }
 
@@ -108,23 +171,34 @@
                          actualRange:(NSRangePointer)actualRange
 {
     auto stc = self.stc;
-    int line = stc->LineFromPosition(range.location);
+    if (range.location == NSNotFound)
+        return NSZeroRect;
+
+    wxCharBuffer buf = stc->GetTextRaw();
+    std::string_view text(buf.data(), buf.length());
+    ByteRange bytes = utf16_range_to_utf8(text, range);
+
+    int line = stc->LineFromPosition(bytes.start);
     int height = stc->TextHeight(line);
-    auto pt = stc->PointFromPosition(range.location);
+    auto pt = stc->PointFromPosition(bytes.start);
 
     int width = 0;
-    if (range.length > 0) {
+    if (bytes.length > 0) {
         // If the end of the range is on the next line, the range should be
         // truncated to the current line and actualRange should be set to the
         // truncated range
-        int end_line = stc->LineFromPosition(range.location + range.length);
+        int endByte = bytes.start + bytes.length;
+        int end_line = stc->LineFromPosition(endByte);
         if (end_line > line) {
-            range.length = stc->PositionFromLine(line + 1) - 1 - range.location;
-            *actualRange = range;
+            endByte = std::max(bytes.start, stc->GetLineEndPosition(line));
+            bytes.length = endByte - bytes.start;
+            if (actualRange)
+                *actualRange = utf8_range_to_utf16(text, bytes.start, bytes.length);
         }
 
-        auto end_pt = stc->PointFromPosition(range.location + range.length);
-        width = end_pt.x - pt.x;
+        auto end_pt = stc->PointFromPosition(endByte);
+        if (end_pt.y == pt.y && end_pt.x >= pt.x)
+            width = end_pt.x - pt.x;
     }
 
     auto rect = NSMakeRect(pt.x, pt.y, width, height);
@@ -133,7 +207,8 @@
 }
 
 - (BOOL)hasMarkedText {
-    return self.state.markedRange.length > 0;
+    auto r = self.state.markedByteRange;
+    return r.location != NSNotFound && r.length > 0;
 }
 
 - (void)insertText:(id)str replacementRange:(NSRange)replacementRange {
@@ -143,13 +218,22 @@
 }
 
 - (NSRange)markedRange {
-    return self.state.markedRange;
+    auto r = self.state.markedByteRange;
+    if (r.location == NSNotFound || r.length == 0)
+        return NSMakeRange(NSNotFound, 0);
+
+    wxCharBuffer buf = self.stc->GetTextRaw();
+    return utf8_range_to_utf16(std::string_view(buf.data(), buf.length()), r.location, r.length);
 }
 
 - (NSRange)selectedRange {
     long from = 0, to = 0;
     self.stc->GetSelection(&from, &to);
-    return NSMakeRange(from, to - from);
+    from = std::max<long>(0, from);
+    to = std::max(from, to);
+
+    wxCharBuffer buf = self.stc->GetTextRaw();
+    return utf8_range_to_utf16(std::string_view(buf.data(), buf.length()), from, to - from);
 }
 
 - (void)setMarkedText:(id)str
@@ -164,9 +248,9 @@
     state.handledByIME = true;
 
     int pos = stc->GetInsertionPoint();
-    if (state.markedRange.length > 0) {
-        pos = state.markedRange.location;
-        stc->DeleteRange(pos, state.markedRange.length);
+    if (state.markedByteRange.length > 0) {
+        pos = state.markedByteRange.location;
+        stc->DeleteRange(pos, state.markedByteRange.length);
         stc->SetSelection(pos, pos);
     } else {
         state.undoActive = stc->GetUndoCollection();
@@ -178,24 +262,27 @@
     auto utf8len = strlen(utf8);
     stc->AddTextRaw(utf8, utf8len);
 
-    state.markedRange = NSMakeRange(pos, utf8len);
+    state.markedByteRange = NSMakeRange(pos, utf8len);
 
     stc->SetIndicatorCurrent(1);
     stc->IndicatorFillRange(pos, utf8len);
 
     // Re-enable undo if we got a zero-length string as that means we're done
     if (!utf8len) {
-        state.markedRange = NSMakeRange(NSNotFound, 0);
+        state.markedByteRange = NSMakeRange(NSNotFound, 0);
         if (state.undoActive) {
             stc->SetUndoCollection(true);
             state.undoActive = false;
         }
     } else {
-        int start = pos;
-        // Range is in utf-16 code units
-        if (range.location > 0)
-            start += [[str substringToIndex:range.location] lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
-        int length = [[str substringWithRange:range] lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+        // Range is in UTF-16 code units relative to str
+        int start = pos + static_cast<int>(utf8len);
+        int length = 0;
+        if (range.location != NSNotFound) {
+            ByteRange rel = utf16_range_to_utf8(std::string_view(utf8, utf8len), range);
+            start = pos + rel.start;
+            length = rel.length;
+        }
         stc->SetSelection(start, start + length);
     }
 }
@@ -203,9 +290,9 @@
 - (void)unmarkText {
     auto state = self.state;
     state.handledByIME = true;
-    if (state.markedRange.length > 0) {
-        self.stc->DeleteRange(state.markedRange.location, state.markedRange.length);
-        state.markedRange = NSMakeRange(NSNotFound, 0);
+    if (state.markedByteRange.length > 0) {
+        self.stc->DeleteRange(state.markedByteRange.location, state.markedByteRange.length);
+        state.markedByteRange = NSMakeRange(NSNotFound, 0);
         if (state.undoActive) {
             self.stc->SetUndoCollection(true);
             state.undoActive = false;
