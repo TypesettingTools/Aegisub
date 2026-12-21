@@ -17,6 +17,7 @@ tests_src = [
 
     'tests/access.cpp',
     'tests/audio.cpp',
+    'tests/block_cache.cpp',
     'tests/cajun.cpp',
     'tests/calltip_provider.cpp',
     'tests/character_count.cpp',
