@@ -242,7 +242,8 @@ static wxString GetSystemLanguage() {
 }
 #else
 static wxString GetSystemLanguage() {
-	return wxLocale::GetLanguageInfo(wxLocale::GetSystemLanguage())->CanonicalName;
+	auto info = wxLocale::GetLanguageInfo(wxLocale::GetSystemLanguage());
+	return info ? info->CanonicalName : wxString();
 }
 #endif
 
