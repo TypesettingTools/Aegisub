@@ -85,16 +85,16 @@ CSRISubtitlesProvider::CSRISubtitlesProvider(std::string type) {
 }
 
 void CSRISubtitlesProvider::DrawSubtitles(VideoFrame &dst, double time) {
-	if (!instance) return;
+	if (!instance || dst.width <= 0 || dst.height <= 0) return;
 
 	csri_frame frame;
 	if (dst.flipped) {
-		frame.planes[0] = dst.data.data() + (dst.height-1) * dst.width * 4;
-		frame.strides[0] = -(signed)dst.width * 4;
+		frame.planes[0] = dst.data.data() + (dst.height - 1) * dst.pitch;
+		frame.strides[0] = -dst.pitch;
 	}
 	else {
 		frame.planes[0] = dst.data.data();
-		frame.strides[0] = dst.width * 4;
+		frame.strides[0] = dst.pitch;
 	}
 	frame.pixfmt = CSRI_F_BGR_;
 
