@@ -14,6 +14,7 @@ tests_deps = [
 tests_src = [
     'support/main.cpp',
     'support/util.cpp',
+    '../src/lyrics_import.cpp',
 
     'tests/access.cpp',
     'tests/audio.cpp',
@@ -35,6 +36,7 @@ tests_src = [
     'tests/line_iterator.cpp',
     'tests/line_wrap.cpp',
     'tests/lua_lfs.cpp',
+    'tests/lyrics_import.cpp',
     'tests/mru.cpp',
     'tests/option.cpp',
     'tests/path.cpp',
