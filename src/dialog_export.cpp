@@ -104,7 +104,6 @@ DialogExport::DialogExport(agi::Context *c)
 , exporter(c)
 {
 	d.SetIcons(GETICONS(export_menu));
-	d.SetExtraStyle(wxWS_EX_VALIDATE_RECURSIVELY);
 
 	wxStaticBoxSizer *top_sizer = new wxStaticBoxSizer(wxVERTICAL, &d, _("Filters"));
 	wxWindow *top_sizer_box = top_sizer->GetStaticBox();
