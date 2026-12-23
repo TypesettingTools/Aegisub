@@ -87,8 +87,6 @@ SubsTextEditCtrl::SubsTextEditCtrl(wxWindow* parent, wxSize wsize, long style, a
 , thesaurus(std::make_unique<Thesaurus>())
 , context(context)
 {
-	osx::ime::inject(this);
-
 	// Set properties
 	SetWrapMode(wxSTC_WRAP_WORD);
 	SetMarginWidth(1,0);
@@ -193,8 +191,31 @@ void SubsTextEditCtrl::OnLoseFocus(wxFocusEvent &event) {
 	event.Skip();
 }
 
+#ifdef __WXOSX_COCOA__
+bool SubsTextEditCtrl::TryBefore(wxEvent &event) {
+	// wxOSX sends wxEVT_CHAR_HOOK before the IME sees the key, so without this
+	// e.g. using enter to accept the text being composed would trigger the
+	// hotkey bound to it instead. Allowing the next event without skipping this
+	// one lets the IME have the key but hides it from all of our handlers,
+	// including those of the parent windows.
+	bool check = event.GetEventType() == wxEVT_CHAR_HOOK;
+#if wxCHECK_VERSION(3, 3, 4)
+	// Similarly, not skipping this one prevents the key from activating the
+	// menu item using it as its accelerator.
+	check = check || event.GetEventType() == wxEVT_ACCELERATOR_KEY;
+#endif
+	if (check && event.GetEventObject() == this) {
+		auto &key_event = static_cast<wxKeyEvent &>(event);
+		if (!key_event.CmdDown() && osx::is_composing_text(this)) {
+			key_event.DoAllowNextEvent();
+			return true;
+		}
+	}
+	return wxStyledTextCtrl::TryBefore(event);
+}
+#endif
+
 void SubsTextEditCtrl::OnKeyDown(wxKeyEvent &event) {
-	if (osx::ime::process_key_event(this, event)) return;
 	event.Skip();
 
 	bool linebreak = event.GetKeyCode() == WXK_RETURN && event.GetModifiers() == wxMOD_SHIFT;
@@ -269,10 +290,6 @@ void SubsTextEditCtrl::SetStyles() {
 	// Misspelling indicator
 	IndicatorSetStyle(0,wxSTC_INDIC_SQUIGGLE);
 	IndicatorSetForeground(0,wxColour(255,0,0));
-
-	// IME pending text indicator
-	IndicatorSetStyle(1, wxSTC_INDIC_PLAIN);
-	IndicatorSetUnder(1, true);
 }
 
 void SubsTextEditCtrl::UpdateStyle() {
@@ -333,7 +350,6 @@ void SubsTextEditCtrl::UpdateCallTip() {
 }
 
 void SubsTextEditCtrl::SetTextTo(std::string const& text) {
-	osx::ime::invalidate(this);
 	SetEvtHandlerEnabled(false);
 	Freeze();
 
