@@ -67,11 +67,14 @@ Project::Project(agi::Context *c) : context(c) {
 Project::~Project() { }
 
 void Project::UpdateRelativePaths() {
-	using namespace std::string_view_literals;
-	context->ass->Properties.audio_file     = context->path->MakeRelative(audio_file, "?script"sv).generic_string();
-	context->ass->Properties.video_file     = context->path->MakeRelative(video_file, "?script"sv).generic_string();
-	context->ass->Properties.timecodes_file = context->path->MakeRelative(timecodes_file, "?script"sv).generic_string();
-	context->ass->Properties.keyframes_file = context->path->MakeRelative(keyframes_file, "?script"sv).generic_string();
+	auto relative = [&](agi::fs::path const& loaded, agi::fs::path const& unloaded_link) {
+		return context->path->MakeRelative(loaded.empty() ? unloaded_link : loaded, std::string_view("?script")).generic_string();
+	};
+	auto& properties = context->ass->Properties;
+	properties.audio_file     = relative(audio_file, unloaded_links.audio);
+	properties.video_file     = relative(video_file, unloaded_links.video);
+	properties.timecodes_file = relative(timecodes_file, unloaded_links.timecodes);
+	properties.keyframes_file = relative(keyframes_file, unloaded_links.keyframes);
 }
 
 void Project::ReloadAudio() {
@@ -167,10 +170,18 @@ bool Project::LoadSubtitles(agi::fs::path path, std::string encoding, bool load_
 	if (!DoLoadSubtitles(path, encoding, properties))
 		return false;
 
-	if (load_linked)
+	if (load_linked) {
 		LoadUnloadFiles(properties);
-	else
-		UpdateRelativePaths();
+		return true;
+	}
+
+	if (!config::hasGui) {
+		unloaded_links.audio     = context->path->MakeAbsolute(properties.audio_file, "?script");
+		unloaded_links.video     = context->path->MakeAbsolute(properties.video_file, "?script");
+		unloaded_links.timecodes = context->path->MakeAbsolute(properties.timecodes_file, "?script");
+		unloaded_links.keyframes = context->path->MakeAbsolute(properties.keyframes_file, "?script");
+	}
+	UpdateRelativePaths();
 	return true;
 }
 
@@ -393,6 +404,11 @@ bool Project::DoLoadVideo(agi::fs::path const& path) {
 
 	timecodes_file.clear();
 	keyframes_file.clear();
+	// These belong to the video that the script links to
+	if (path != unloaded_links.video) {
+		unloaded_links.timecodes.clear();
+		unloaded_links.keyframes.clear();
+	}
 	SetPath(video_file, "?video", "Video", path);
 
 	std::string warning = video_provider->GetWarning();

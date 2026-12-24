@@ -36,32 +36,39 @@
 #include <thread>
 #include <wx/log.h>
 
-std::set<int> parse_range(const std::string& s) {
+std::set<int> parse_range(const std::string& s, int count) {
 	std::set<int> lines;
 	for (auto tok : agi::Split(s, ',')) {
 		auto item = std::string(tok);
-		int i;
+		int first, last;
 
-		if (agi::util::try_parse(item, &i)) {
-			lines.insert(i);
+		if (agi::util::try_parse(item, &first)) {
+			last = first;
 		} else {
 			auto sep = item.find('-');
 			if (sep == std::string::npos) {
 				throw agi::InvalidInputException("Invalid number or range: " + item);
 			}
 
-			if (!agi::util::try_parse(item.substr(0, sep), &i)) {
+			if (!agi::util::try_parse(item.substr(0, sep), &first)) {
 				throw agi::InvalidInputException("Invalid start number in range: " + item);
 			}
 
-			int j;
-			if (!agi::util::try_parse(item.substr(sep + 1), &j)) {
+			if (!agi::util::try_parse(item.substr(sep + 1), &last)) {
 				throw agi::InvalidInputException("Invalid end number in range: " + item);
 			}
 
-			for (int k = i; k <= j; k++) {
-				lines.insert(k);
+			if (last < first) {
+				throw agi::InvalidInputException("Range ends before it starts: " + item);
 			}
+		}
+
+		if (first < 0 || last >= count) {
+			throw agi::InvalidInputException(agi::format("Line %s doesn't exist: the lines are numbered from 0 to %d", item, count - 1));
+		}
+
+		for (int k = first; k <= last; k++) {
+			lines.insert(k);
 		}
 	}
 	return lines;

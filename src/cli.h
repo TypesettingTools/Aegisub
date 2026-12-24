@@ -31,7 +31,10 @@
 
 #include <functional>
 
-std::set<int> parse_range(const std::string& s);
+/// Parse a list of line numbers and ranges of them, such as "0,2-5"
+/// @param count The number of lines there are, numbered from 0
+/// @throws agi::InvalidInputException if anything in the list isn't an existing line
+std::set<int> parse_range(const std::string& s, int count);
 
 std::list<std::pair<int, std::string>> parse_dialog_responses(const std::vector<std::string>& s);
 

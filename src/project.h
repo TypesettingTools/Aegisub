@@ -41,6 +41,12 @@ class Project : private agi::signal::ConnectionScope {
 	agi::fs::path timecodes_file;
 	agi::fs::path keyframes_file;
 
+	/// Files which the script links to but which weren't loaded. The GUI
+	/// unlinks these, but CLI mode keeps them, so this is always empty in the GUI.
+	struct {
+		agi::fs::path audio, video, timecodes, keyframes;
+	} unloaded_links;
+
 	agi::signal::Signal<agi::AudioProvider *> AnnounceAudioProviderModified;
 	agi::signal::Signal<AsyncVideoProvider *> AnnounceVideoProviderModified;
 	agi::signal::Signal<agi::vfr::Framerate const&> AnnounceTimecodesModified;

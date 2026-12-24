@@ -410,7 +410,26 @@ std::unique_ptr<Automation4::Script> find_script(const std::string& file)
 
 /// Turn a path given on the command line into an absolute path
 agi::fs::path ArgPath(std::string const& arg) {
-	return agi::fs::Absolute(agi::fs::path(arg));
+	return agi::fs::Absolute(agi::fs::path(arg)).lexically_normal();
+}
+
+/// Update a file's list of local automation scripts for the file being moved.
+/// The GUI does this when loading the scripts, which CLI mode doesn't.
+/// @param scripts List separated by |, with the paths of scripts relative to the file starting with ~
+std::string MoveLocalScripts(std::string const& scripts, agi::Path const& path, agi::fs::path const& from, agi::fs::path const& to) {
+	std::string result;
+	for (auto tok : agi::Split(scripts, '|')) {
+		std::string script(agi::Trim(tok));
+		if (script.starts_with('~')) {
+			auto absolute = (from / agi::fs::path(script.substr(1))).lexically_normal();
+			auto relative = path.MakeRelative(absolute, to);
+			script = (relative.is_absolute() ? "/" : "~") + relative.generic_string();
+		}
+		if (!result.empty())
+			result += '|';
+		result += script;
+	}
+	return result;
 }
 
 /// Whether Aegisub was started under a name that implies --cli, i.e. through
@@ -446,6 +465,8 @@ void AttachParentConsole() {
 	SetConsoleOutputCP(CP_UTF8);
 	std::atexit([] { SetConsoleOutputCP(original_code_page); });
 }
+#else
+void AttachParentConsole() { }
 #endif
 
 /// Run Aegisub, either in CLI mode or by starting the GUI with run_gui
@@ -476,8 +497,8 @@ int AegisubMain(std::vector<std::string> const& args, std::function<int()> const
 	// allow_extra_args(false) makes the repeatable options consume exactly
 	// one value per occurrence rather than greedily eating the positionals
 	app.add_option("--automation", automation_scripts, "an automation script to run")->allow_extra_args(false);
-	app.add_option("--active-line", active_index, "the active line")->capture_default_str();
-	app.add_option("--selected-lines", selected_range, "the selected lines");
+	app.add_option("--active-line", active_index, "the active line, counting from 0. Defaults to the first selected line");
+	app.add_option("--selected-lines", selected_range, "the selected lines, counting from 0, such as 0,2-5. Defaults to every line");
 	app.add_option("--dialog", dialog_json, "response to a dialog, in JSON")->allow_extra_args(false);
 	app.add_option("--file", file_names, "filename to supply to an open/save call")->allow_extra_args(false);
 	app.add_option("--loglevel", log_level, "how much to log to stderr: 0 = errors, 1 = asserts, 2 = warnings, 3 = info, 4 = debug")
@@ -501,6 +522,7 @@ int AegisubMain(std::vector<std::string> const& args, std::function<int()> const
 	}
 	catch (CLI::Success const& e) {
 		// --help and friends print and exit successfully
+		AttachParentConsole();
 		return app.exit(e);
 	}
 	catch (CLI::ParseError const& e) {
@@ -509,6 +531,7 @@ int AegisubMain(std::vector<std::string> const& args, std::function<int()> const
 			agi::util::InitLocale();
 			return run_gui();
 		}
+		AttachParentConsole();
 		app.exit(e); // prints the error and a --help hint to stderr
 		return 1;
 	}
@@ -521,9 +544,7 @@ int AegisubMain(std::vector<std::string> const& args, std::function<int()> const
 		return run_gui();
 	}
 
-#ifdef _WIN32
 	AttachParentConsole();
-#endif
 
 	auto extras = app.remaining();
 	if (!extras.empty()) {
@@ -588,7 +609,8 @@ int AegisubMain(std::vector<std::string> const& args, std::function<int()> const
 		agi::Context context;
 
 		LOG_D("main") << "Loading subtitles...";
-		if (!context.project->LoadSubtitles(ArgPath(in_file), "", false))
+		auto in_path = ArgPath(in_file);
+		if (!context.project->LoadSubtitles(in_path, "", false))
 			return fail("Failed to load " + in_file);
 
 		if (!video.empty()) {
@@ -610,31 +632,26 @@ int AegisubMain(std::vector<std::string> const& args, std::function<int()> const
 				return fail("Failed to load keyframes " + keyframes);
 		}
 
-		AssDialogue* active_line = nullptr;
+		int line_count = context.ass->Events.size();
+		if (active_index < -1 || active_index >= line_count)
+			return fail(agi::format("Active line %d doesn't exist: the lines are numbered from 0 to %d", active_index, line_count - 1));
 
-		auto selected_indices = parse_range(selected_range);
+		// Everything is selected by default
+		auto selected_indices = parse_range(selected_range, line_count);
+		AssDialogue* active_line = nullptr;
 		Selection selected_lines;
 
 		int i = 0;
 		for (auto& line : context.ass->Events) {
-			if (i == active_index) {
-				active_line = &line;
-			}
-
 			if (selected_indices.empty() || selected_indices.count(i)) {
 				selected_lines.insert(&line);
-				if (active_line == nullptr) {
-					// assign first line in selection as a fallback
+				// Default to the first selected line
+				if (active_index == -1 && active_line == nullptr)
 					active_line = &line;
-				}
 			}
+			if (i == active_index)
+				active_line = &line;
 			i++;
-		}
-
-		if (active_line == nullptr) {
-			// selection was empty
-			active_line = &context.ass->Events.front();
-			selected_lines.insert(active_line);
 		}
 
 		context.selectionController->SetSelectionAndActive(
@@ -687,7 +704,10 @@ int AegisubMain(std::vector<std::string> const& args, std::function<int()> const
 
 		// restore cwd for saving
 		std::filesystem::current_path(cwd);
-		context.subsController->Save(ArgPath(out_file));
+		auto out_path = ArgPath(out_file);
+		auto& local_scripts = context.ass->Properties.automation_scripts;
+		local_scripts = MoveLocalScripts(local_scripts, *context.path, in_path.parent_path(), out_path.parent_path());
+		context.subsController->Save(out_path);
 
 		if (config::hasInitializedWx) {
 			wxUninitialize();

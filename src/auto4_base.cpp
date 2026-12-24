@@ -378,6 +378,10 @@ namespace Automation4 {
 
 	void LocalScriptManager::Reload()
 	{
+		// Loading the file's scripts needs the user's permission. CLI mode has
+		// no one to ask, and is told which scripts to load on the command line.
+		if (!config::hasGui) return;
+
 		bool was_empty = scripts.empty();
 		scripts.clear();
 

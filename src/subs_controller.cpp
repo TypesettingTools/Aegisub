@@ -348,7 +348,8 @@ void SubsController::OnCommit(AssFileCommit c) {
 	while ((int)undo_stack.size() > depth)
 		undo_stack.pop_front();
 
-	if (undo_stack.size() > 1 && OPT_GET("App/Auto/Save on Every Change")->GetBool() && !filename.empty() && CanSave())
+	// CLI mode only writes to the output file
+	if (config::hasGui && undo_stack.size() > 1 && OPT_GET("App/Auto/Save on Every Change")->GetBool() && !filename.empty() && CanSave())
 		Save(filename);
 
 	*c.commit_id = commit_id;

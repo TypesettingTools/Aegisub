@@ -10,6 +10,7 @@ environment to make sure of that.
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -164,6 +165,139 @@ def test_builtin_command(aegisub, srcdir, env, tmp):
 
     if "First line" in out or "Second line" not in out:
         return fail("built-in command: the selected line was not deleted", out)
+    return 0
+
+def test_bad_selection(aegisub, srcdir, env, tmp):
+    # Lines which don't exist must be an error rather than selecting
+    # something else, as the command could be one that deletes the selection
+    out_file = os.path.join(tmp, "out-selection.ass")
+    for args in (["--selected-lines", "2-1"], ["--selected-lines", "4"],
+                 ["--selected-lines", "2-100"], ["--selected-lines=-1"],
+                 ["--selected-lines", "0,x"], ["--active-line", "4"],
+                 ["--active-line=-2"]):
+        proc = run_cli(aegisub, [
+            os.path.join(srcdir, "input.ass"),
+            out_file,
+            "edit/line/delete",
+        ] + args, env)
+        if proc.returncode != 1 or b"Error: " not in proc.stdout:
+            return fail(f"bad selection {args}: expected an error, got exit code {proc.returncode}")
+        if os.path.exists(out_file):
+            return fail(f"bad selection {args}: an output file was written anyway")
+
+    proc = run_cli(aegisub, [
+        os.path.join(srcdir, "input.ass"),
+        out_file,
+        "edit/line/delete",
+        "--selected-lines", "0,2-3",
+    ], env)
+    if proc.returncode != 0:
+        return fail(f"selection: aegisub --cli exited with {proc.returncode}")
+    with open(out_file, encoding="utf-8-sig") as f:
+        out = f.read()
+    if "Second line" not in out or out.count(" line\n") != 1:
+        return fail("selection: the wrong lines were deleted", out)
+    return 0
+
+def test_input_not_modified(aegisub, srcdir, env, tmp):
+    # The GUI's option to save after every change must not apply to the input
+    in_file = os.path.join(tmp, "autosave.ass")
+    shutil.copy(os.path.join(srcdir, "input.ass"), in_file)
+    with open(in_file, "rb") as f:
+        before = f.read()
+    config_file = os.path.join(tmp, "autosave-config.json")
+    with open(config_file, "w") as f:
+        json.dump({"App": {"Auto": {"Save on Every Change": True}}}, f)
+
+    proc = run_cli(aegisub, [
+        in_file,
+        os.path.join(tmp, "out-autosave.ass"),
+        "edit/line/delete",
+        "--selected-lines", "0",
+        "--config", config_file,
+    ], env)
+    if proc.returncode != 0:
+        return fail(f"save on every change: aegisub --cli exited with {proc.returncode}")
+    with open(in_file, "rb") as f:
+        if f.read() != before:
+            return fail("save on every change: the input file was modified")
+    return 0
+
+def test_linked_files(aegisub, srcdir, env, tmp):
+    # The files that the script links to aren't loaded, but the links have to
+    # survive, relative to where the output is. The linked automation script
+    # doesn't exist, so loading it would print a warning.
+    in_dir = os.path.join(tmp, "linked")
+    os.makedirs(os.path.join(in_dir, "out"))
+    in_file = os.path.join(in_dir, "in.ass")
+    with open(os.path.join(srcdir, "input.ass"), encoding="utf-8") as f:
+        script = f.read()
+    with open(in_file, "w", encoding="utf-8") as f:
+        f.write(script.replace("[V4+ Styles]", """[Aegisub Project Garbage]
+Automation Scripts: ~local.lua|~../up.lua|$base.lua
+Audio File: audio.flac
+Video File: ../video.y4m
+Timecodes File: timecodes.txt
+Keyframes File: keyframes.txt
+
+[V4+ Styles]"""))
+
+    out_file = os.path.join(in_dir, "out", "out.ass")
+    def links(*args):
+        proc = run_cli(aegisub, [in_file, out_file, "edit/line/delete", "--selected-lines", "0"] + list(args), env)
+        if proc.returncode != 0 or b"local.lua" in proc.stdout:
+            return None
+        with open(out_file, encoding="utf-8-sig") as f:
+            return [line.strip() for line in f
+                    if line.startswith("Automation Scripts:") or " File: " in line]
+
+    expected = ["Automation Scripts: ~../local.lua|~../../up.lua|$base.lua", "Audio File: ../audio.flac",
+                "Video File: ../../video.y4m", "Timecodes File: ../timecodes.txt",
+                "Keyframes File: ../keyframes.txt"]
+    actual = links()
+    if actual != expected:
+        return fail(f"linked files: expected {expected}, got {actual}")
+
+    # The linked video's timecodes and keyframes still go with it, however
+    # its path is written
+    with open(os.path.join(tmp, "video.y4m"), "wb") as f:
+        f.write(b"YUV4MPEG2 W16 H16 F24:1 C420jpeg\n" + b"FRAME\n" + bytes(16 * 16 * 3 // 2))
+    actual = links("--video", os.path.join(in_dir, "..", "video.y4m"))
+    if actual != expected:
+        return fail(f"linked files with the linked video: expected {expected}, got {actual}")
+
+    # Loading another video replaces the link to it, and the timecodes and
+    # keyframes that went with it
+    dummy = "?dummy:24:48:1920:1080:0:0:0:"
+    expected = expected[:2] + ["Video File: " + dummy]
+    actual = links("--video", dummy)
+    if actual != expected:
+        return fail(f"linked files with --video: expected {expected}, got {actual}")
+    return 0
+
+def test_formats_with_options(aegisub, srcdir, env, tmp):
+    # Reading plain text and writing EBU STL show an options dialog in the GUI
+    in_file = os.path.join(tmp, "in.txt")
+    with open(in_file, "w", encoding="utf-8") as f:
+        f.write("Actor: First\nSecond\n")
+    out_file = os.path.join(tmp, "out-text.ass")
+    proc = run_cli(aegisub, [in_file, out_file, "edit/line/delete", "--selected-lines", "1"], env)
+    if proc.returncode != 0:
+        return fail(f"plain text: aegisub --cli exited with {proc.returncode}")
+    with open(out_file, encoding="utf-8-sig") as f:
+        out = f.read()
+    if "Default,Actor,0,0,0,,First" not in out or ",,Second" in out:
+        return fail("plain text: the file wasn't imported correctly", out)
+
+    out_file = os.path.join(tmp, "out.stl")
+    proc = run_cli(aegisub, [
+        os.path.join(srcdir, "input.ass"), out_file, "edit/line/delete", "--selected-lines", "0",
+    ], env)
+    if proc.returncode != 0:
+        return fail(f"EBU STL: aegisub --cli exited with {proc.returncode}")
+    # A header of 1024 bytes, and then 128 for each subtitle
+    if not os.path.exists(out_file) or os.path.getsize(out_file) != 1024 + 2 * 128:
+        return fail("EBU STL: the file wasn't exported correctly")
     return 0
 
 def test_gui_command(aegisub, srcdir, env, tmp):
@@ -328,7 +462,9 @@ def main():
 
         tests = [test_macro_runs, test_empty_file, test_missing_input,
                  test_resample, test_resample_without_video,
-                 test_lua_error, test_builtin_command, test_gui_command,
+                 test_lua_error, test_builtin_command, test_bad_selection,
+                 test_input_not_modified, test_linked_files,
+                 test_formats_with_options, test_gui_command,
                  test_config_options, test_loglevel, test_aegisub_cli_name,
                  test_bad_option_value, test_unknown_option,
                  test_no_user_state]
