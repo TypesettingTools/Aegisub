@@ -184,7 +184,7 @@ void Project::CloseSubtitles() {
 	context->selectionController->SetSelectionAndActive({line}, line);
 }
 
-void Project::LoadUnloadFiles(ProjectProperties properties) {
+void Project::LoadUnloadFiles(ProjectProperties properties, bool load_audio_from_video) {
 	auto load_linked = OPT_GET("App/Auto/Load Linked Files")->GetInt();
 	if (!load_linked) return;
 
@@ -312,7 +312,7 @@ void Project::LoadUnloadFiles(ProjectProperties properties) {
 		else
 			DoLoadAudio(audio, false);
 	}
-	else if (loaded_video && OPT_GET("Video/Open Audio")->GetBool() && audio_file != video_file && video_provider->HasAudio())
+	else if (load_audio_from_video && loaded_video && OPT_GET("Video/Open Audio")->GetBool() && audio_file != video_file && video_provider->HasAudio())
 		DoLoadAudio(video, true);
 }
 
@@ -508,6 +508,13 @@ void Project::LoadList(std::vector<agi::fs::path> const& files) {
 		if (file.is_relative()) file = agi::fs::Absolute(file);
 		if (!agi::fs::FileExists(file)) continue;
 
+		// Links are normalized, so do the same here to be able to compare them.
+		// That can change which file it is if there are symlinks in the path.
+		std::error_code ec;
+		auto normalized = file.lexically_normal();
+		if (std::filesystem::equivalent(file, normalized, ec))
+			file = normalized;
+
 		auto ext = file.extension().string();
 		boost::to_lower(ext);
 
@@ -538,7 +545,8 @@ void Project::LoadList(std::vector<agi::fs::path> const& files) {
 			subs = file;
 		if (video.empty() && search(video_formats, ext))
 			video = file;
-		if (audio.empty() && search(audio_formats, ext))
+		// Prefer a separate audio file over the video's own audio
+		if (search(audio_formats, ext) && (audio.empty() || (audio == video && !search(video_formats, ext))))
 			audio = file;
 	}
 
@@ -565,11 +573,44 @@ void Project::LoadList(std::vector<agi::fs::path> const& files) {
 			LoadKeyframes(keyframes);
 	}
 
-	if (!audio.empty())
-		DoLoadAudio(audio, false);
+	if (!audio.empty()) {
+		// Video formats are also audio formats, but the video may be silent
+		DoLoadAudio(audio, audio == video);
+		if (audio == video && audio_file != audio)
+			audio.clear();
+		// Some video formats can also have only audio
+		else if (audio == video && video_file != video)
+			video.clear();
+	}
 	else if (OPT_GET("Video/Open Audio")->GetBool() && audio_file != video_file)
 		DoLoadAudio(video_file, true);
 
-	if (!subs.empty())
-		LoadUnloadFiles(properties);
+	if (!subs.empty()) {
+		// The dropped files replace the ones that the script links to. If one
+		// of them couldn't be loaded, keep what was already open.
+		UpdateRelativePaths();
+		if (!video.empty()) {
+			// The linked timecodes and keyframes belong to the linked video
+			auto linked_video = context->path->MakeAbsolute(properties.video_file, "?script");
+			std::error_code ec;
+			if (std::filesystem::equivalent(linked_video, video_file, ec)) {
+				// The script can use a separate audio file with this video
+				auto linked_audio = context->path->MakeAbsolute(properties.audio_file, "?script");
+				if (audio == video && (agi::fs::FileExists(linked_audio) || context->path->IsDummyPath(linked_audio)))
+					audio.clear();
+			}
+			else if (!linked_video.empty()) {
+				properties.timecodes_file = timecodes_file.generic_string();
+				properties.keyframes_file = keyframes_file.generic_string();
+			}
+			properties.video_file = video_file.generic_string();
+		}
+		if (!audio.empty())
+			properties.audio_file = audio_file.generic_string();
+		if (!timecodes.empty())
+			properties.timecodes_file = timecodes_file.generic_string();
+		if (!keyframes.empty())
+			properties.keyframes_file = keyframes_file.generic_string();
+		LoadUnloadFiles(properties, audio.empty());
+	}
 }
