@@ -211,6 +211,24 @@ struct parsed_line {
 		return n - in_block;
 	}
 
+	/// Get the position in the line's text where a block ends
+	int end_of_block(int blockn) const {
+		std::string const& text = line->Text.get();
+		size_t pos = 0;
+		for (int i = 0; i <= blockn; ++i) {
+			auto type = blocks[i]->GetType();
+			if (type == AssBlockType::OVERRIDE || type == AssBlockType::COMMENT)
+				pos = text.find('}', pos) + 1;
+			else
+				pos = std::min(text.find('{', pos + 1), text.size());
+		}
+		return pos;
+	}
+
+	/// Set a tag at a position
+	/// @param norm_pos Position not counting override blocks
+	/// @param orig_pos Position in the line's text
+	/// @return How far this moved the text after the position
 	int set_tag(std::string const& tag, std::string const& value, int norm_pos, int orig_pos) {
 		int blockn = block_at_pos(norm_pos);
 
@@ -241,11 +259,11 @@ struct parsed_line {
 			orig_pos = 0;
 
 		std::string insert(tag + value);
-		int shift = insert.size();
+		int shift = 0;
 		if (plain || blockn < 0) {
 			std::string_view text = line->Text.get();
 			line->Text = agi::Str(text.substr(0, orig_pos), "{", insert, "}", text.substr(orig_pos));
-			shift += 2;
+			shift = insert.size() + 2;
 			blocks = line->ParseTags();
 		}
 		else if (ovr) {
@@ -256,7 +274,6 @@ struct parsed_line {
 			for (size_t i = 0; i < ovr->Tags.size(); i++) {
 				std::string const& name = ovr->Tags[i].Name;
 				if (tag == name || alt == name) {
-					shift -= ((std::string)ovr->Tags[i]).size();
 					if (found) {
 						ovr->Tags.erase(ovr->Tags.begin() + i);
 						i--;
@@ -270,7 +287,10 @@ struct parsed_line {
 			if (!found)
 				ovr->AddTag(insert);
 
+			// Updating the text can also change the formatting of other tags
+			int const old_end = end_of_block(blockn);
 			line->UpdateText(blocks);
+			shift = end_of_block(blockn) - old_end;
 		}
 		else
 			assert(false);
@@ -295,25 +315,50 @@ int normalize_pos(std::string const& text, int pos) {
 	return plain_len;
 }
 
+struct text_range {
+	int start;
+	int end;
+};
+
+/// Get the part of the active line's text which is selected
+text_range get_text_selection(const agi::Context *c) {
+	return {c->textSelectionController->GetSelectionStart(), c->textSelectionController->GetSelectionEnd()};
+}
+
+/// Get the part of each selected line's text which a command should change
+///
+/// The text selection is only meaningful for the active line, and in other
+/// lines may be inside a tag or past the end, so if several lines are selected
+/// commands apply from the start of each of them.
+text_range get_range_to_edit(const agi::Context *c) {
+	if (c->selectionController->GetSelectedSet().size() > 1)
+		return {0, 0};
+	return get_text_selection(c);
+}
+
+void set_text_selection(const agi::Context *c, text_range range) {
+	c->textSelectionController->SetSelection(std::max(range.start, 0), std::max(range.end, 0));
+}
+
 template<typename Func>
 void update_lines(const agi::Context *c, wxString const& undo_msg, Func&& f) {
 	const auto active_line = c->selectionController->GetActiveLine();
-	const int sel_start = c->textSelectionController->GetSelectionStart();
-	const int sel_end = c->textSelectionController->GetSelectionEnd();
+	const auto text_sel = get_text_selection(c);
+	const auto [sel_start, sel_end] = get_range_to_edit(c);
 	const int norm_sel_start = normalize_pos(active_line->Text, sel_start);
 	const int norm_sel_end = normalize_pos(active_line->Text, sel_end);
 	int active_sel_shift = 0;
 
-	for (const auto line : c->selectionController->GetSelectedSet()) {
+	auto const& sel = c->selectionController->GetSelectedSet();
+	for (const auto line : sel) {
 		int shift = f(line, sel_start, sel_end, norm_sel_start, norm_sel_end);
 		if (line == active_line)
 			active_sel_shift = shift;
 	}
 
-	auto const& sel = c->selectionController->GetSelectedSet();
 	c->ass->Commit(undo_msg, AssFile::COMMIT_DIAG_TEXT, -1, sel.size() == 1 ? *sel.begin() : nullptr);
-	if (active_sel_shift != 0)
-		c->textSelectionController->SetSelection(sel_start + active_sel_shift, sel_end + active_sel_shift);
+	// Changing the text clears the selection, so this is needed even if it didn't move
+	set_text_selection(c, {text_sel.start + active_sel_shift, text_sel.end + active_sel_shift});
 }
 
 void toggle_override_tag(const agi::Context *c, bool (AssStyle::*field), const char *tag, wxString const& undo_msg) {
@@ -336,12 +381,17 @@ void toggle_override_tag(const agi::Context *c, bool (AssStyle::*field), const c
 void show_color_picker(const agi::Context *c, agi::Color (AssStyle::*field), const char *tag, const char *alt, const char *alpha) {
 	agi::Color initial_color;
 	const auto active_line = c->selectionController->GetActiveLine();
-	const int sel_start = c->textSelectionController->GetSelectionStart();
-	const int sel_end = c->textSelectionController->GetSelectionStart();
+	const auto text_sel = get_text_selection(c);
+	const int sel_start = get_range_to_edit(c).start;
 	const int norm_sel_start = normalize_pos(active_line->Text, sel_start);
 
 	auto const& sel = c->selectionController->GetSelectedSet();
-	using line_info = std::pair<agi::Color, parsed_line>;
+	struct line_info {
+		agi::Color color;
+		parsed_line parsed;
+		/// How far the tags set so far have moved the text after them
+		int shift;
+	};
 	std::vector<line_info> lines;
 	for (auto line : sel) {
 		AssStyle const* const style = c->ass->GetStyle(line->Style);
@@ -357,31 +407,30 @@ void show_color_picker(const agi::Context *c, agi::Color (AssStyle::*field), con
 		if (line == active_line)
 			initial_color = color;
 
-		lines.emplace_back(color, std::move(parsed));
+		lines.push_back({color, std::move(parsed), 0});
 	}
 
-	int active_shift = 0;
 	int commit_id = -1;
 	bool ok = GetColorFromUser(c->parent, initial_color, true, [&](agi::Color new_color) {
+		int active_shift = 0;
 		for (auto& line : lines) {
-			int shift = line.second.set_tag(tag, new_color.GetAssOverrideFormatted(), norm_sel_start, sel_start);
-			if (new_color.a != line.first.a) {
-				shift += line.second.set_tag(alpha, agi::format("&H%02X&", (int)new_color.a), norm_sel_start, sel_start + shift);
-				line.first.a = new_color.a;
+			line.shift += line.parsed.set_tag(tag, new_color.GetAssOverrideFormatted(), norm_sel_start, sel_start + line.shift);
+			if (new_color.a != line.color.a) {
+				line.shift += line.parsed.set_tag(alpha, agi::format("&H%02X&", (int)new_color.a), norm_sel_start, sel_start + line.shift);
+				line.color.a = new_color.a;
 			}
 
-			if (line.second.line == active_line)
-				active_shift = shift;
+			if (line.parsed.line == active_line)
+				active_shift = line.shift;
 		}
 
 		commit_id = c->ass->Commit(_("set color"), AssFile::COMMIT_DIAG_TEXT, commit_id, sel.size() == 1 ? *sel.begin() : nullptr);
-		if (active_shift)
-			c->textSelectionController->SetSelection(sel_start + active_shift, sel_start + active_shift);
+		set_text_selection(c, {text_sel.start + active_shift, text_sel.start + active_shift});
 	});
 
 	if (!ok && commit_id != -1) {
 		c->subsController->Undo();
-		c->textSelectionController->SetSelection(sel_start, sel_end);
+		set_text_selection(c, text_sel);
 	}
 }
 
@@ -490,7 +539,7 @@ struct edit_font final : public Command {
 
 	void operator()(agi::Context *c) override {
 		const parsed_line active(c->selectionController->GetActiveLine());
-		const int insertion_point = normalize_pos(active.line->Text, c->textSelectionController->GetInsertionPoint());
+		const int insertion_point = normalize_pos(active.line->Text, get_range_to_edit(c).start);
 
 		auto font_for_line = [&](parsed_line const& line) -> wxFont {
 			const int blockn = line.block_at_pos(insertion_point);
