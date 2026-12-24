@@ -43,7 +43,6 @@ class wxFrame;
 class wxKeyEvent;
 class wxMenu;
 class wxMouseEvent;
-class wxStyledTextCtrl;
 class wxWindow;
 
 namespace agi { struct Context; }
@@ -125,13 +124,6 @@ namespace osx {
 	void hide_other_applications();
 	// Unhide all applications
 	void show_all_applications();
-
-namespace ime {
-	/// Inject the IME helper into the given wxSTC
-	void inject(wxStyledTextCtrl *ctrl);
-	/// Invalidate any pending text from the IME
-	void invalidate(wxStyledTextCtrl *ctrl);
-	/// Give the IME a chance to process a key event and return whether it did
-	bool process_key_event(wxStyledTextCtrl *ctrl, wxKeyEvent &);
-}
+	/// Check if the IME is currently composing text in the given window
+	bool is_composing_text(wxWindow *window);
 }

@@ -247,6 +247,8 @@ else
         # Aegisub registers only wxPNGHandler. Avoid building the unused TIFF
         # codec and its additional zlib/JPEG dependency plumbing.
         'wxUSE_LIBTIFF': 'OFF',
+        # Likewise for WebP, which wx builds by default since 3.3.
+        'wxUSE_LIBWEBP': 'OFF',
         'wxUSE_ZLIB': 'sys',            # supplied by Meson below
         'CMAKE_BUILD_TYPE': build_type,
         'wxUSE_IMAGE': true,
@@ -329,8 +331,6 @@ else
             error('Missing Windows SDK Common Controls Library (commctrl.h / comctl32.lib)')
         endif
     endif
-
-    conf.set('WITH_INTERNAL_WXWIDGETS', 1)
 endif
 
 deps += dependency('icu-uc', version: '>=4.8.1.1')
