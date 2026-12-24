@@ -34,9 +34,6 @@
 /// In order to use it, set the project to use this header as precompiled and
 /// insert it in every source file (under C/C++ -> Advanced -> Force Includes),
 /// then set stdwx.cpp to generate the precompiled header
-///
-/// @note Make sure that you disable use of precompiled headers on md5.c and
-///       MatroskaParser.c, as well as any possible future .c files.
 
 #pragma once
 
