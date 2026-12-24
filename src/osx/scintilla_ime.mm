@@ -132,19 +132,26 @@
     auto stc = self.stc;
     auto state = self.state;
 
+    auto utf8 = [str UTF8String];
+    auto utf8len = strlen(utf8);
+
     int pos = stc->GetInsertionPoint();
     if (state.markedRange.length > 0) {
         pos = state.markedRange.location;
         stc->DeleteRange(pos, state.markedRange.length);
         stc->SetSelection(pos, pos);
     } else {
+        if (utf8len > 0 && !stc->GetSelectionEmpty()) {
+            // Delete selection before disabling undo collection so it remains undoable
+            stc->ReplaceSelection(wxEmptyString);
+            pos = stc->GetInsertionPoint();
+        }
+
         state.undoActive = stc->GetUndoCollection();
         if (state.undoActive)
             stc->SetUndoCollection(false);
     }
 
-    auto utf8 = [str UTF8String];
-    auto utf8len = strlen(utf8);
     stc->AddTextRaw(utf8, utf8len);
 
     state.markedRange = NSMakeRange(pos, utf8len);
