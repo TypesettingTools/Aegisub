@@ -46,6 +46,10 @@ class DialogProgress final : public wxDialog, public agi::BackgroundRunner {
 	wxTimer pulse_timer;
 
 	wxString pending_log;
+
+	/// Client size which fits everything but the log
+	wxSize compact_size;
+
 	int progress_anim_start_value = 0;
 	int progress_current = 0;
 	int progress_target = 0;
@@ -54,6 +58,7 @@ class DialogProgress final : public wxDialog, public agi::BackgroundRunner {
 
 	void OnShow(wxShowEvent&);
 	void OnCancel(wxCommandEvent &);
+	void OnClose(wxCloseEvent&);
 	void OnIdle(wxIdleEvent&);
 
 	void SetProgress(int target);
