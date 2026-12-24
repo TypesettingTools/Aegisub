@@ -65,6 +65,7 @@
 #include <boost/range/adaptor/transformed.hpp>
 #include <boost/regex.hpp>
 #include <boost/tokenizer.hpp>
+#include <optional>
 
 #include <wx/clipbrd.h>
 #include <wx/fontdlg.h>
@@ -163,8 +164,12 @@ bool paste_over(wxWindow *parent, std::vector<bool>& pasteOverOptions, AssDialog
 struct parsed_line {
 	AssDialogue *line;
 	std::vector<std::unique_ptr<AssDialogueBlock>> blocks;
+	/// Position in the line's text. If it's in the parentheses of a \t(), tags
+	/// are set in there and not in the override block around it.
+	int transform_pos;
 
-	parsed_line(AssDialogue *line) : line(line), blocks(line->ParseTags()) { }
+	parsed_line(AssDialogue *line, int transform_pos = -1)
+	: line(line), blocks(line->ParseTags()), transform_pos(transform_pos) { }
 	parsed_line(parsed_line&& r) = default;
 
 	const AssOverrideTag *find_tag(int blockn, std::string const& tag_name, std::string const& alt) const {
@@ -179,6 +184,15 @@ struct parsed_line {
 
 	template<typename T>
 	T get_value(int blockn, T initial, std::string const& tag_name, std::string const& alt = "") const {
+		if (auto transform = find_transform()) {
+			auto contents = parse_transform(*transform);
+			for (auto const& tag : contents.Tags | reversed) {
+				if (tag.Name == tag_name || tag.Name == alt)
+					return tag.Params[0].template Get<T>(initial);
+			}
+			// This isn't changed by the transform, so use the value from outside of it
+		}
+
 		auto tag = find_tag(blockn, tag_name, alt);
 		if (tag)
 			return tag->Params[0].template Get<T>(initial);
@@ -225,11 +239,103 @@ struct parsed_line {
 		return pos;
 	}
 
+	struct transform_range {
+		size_t start;
+		size_t end;
+	};
+
+	/// Find the contents of the innermost transform which transform_pos is in
+	std::optional<transform_range> find_transform() const {
+		if (transform_pos < 0)
+			return std::nullopt;
+		size_t const pos = transform_pos;
+		std::string const& text = line->Text.get();
+
+		// Start of the contents of each open parenthesis, or nullopt if it isn't a transform's
+		std::vector<std::optional<size_t>> open;
+		bool in_block = false;
+		for (size_t i = 0; i < text.size(); ++i) {
+			if (text[i] == '{' || text[i] == '}') {
+				// The position isn't in any later block
+				if (i >= pos)
+					break;
+				in_block = text[i] == '{';
+				open.clear();
+			}
+			else if (!in_block)
+				continue;
+			else if (text.compare(i, 3, "\\t(") == 0) {
+				i += 2;
+				open.push_back(i + 1);
+			}
+			else if (text[i] == '(')
+				open.push_back(std::nullopt);
+			else if (text[i] == ')' && !open.empty()) {
+				auto start = open.back();
+				open.pop_back();
+				if (start && *start <= pos && pos <= i)
+					return transform_range{*start, i};
+			}
+		}
+		return std::nullopt;
+	}
+
+	AssDialogueBlockOverride parse_transform(transform_range transform) const {
+		AssDialogueBlockOverride contents(line->Text.get().substr(transform.start, transform.end - transform.start));
+		contents.ParseTags();
+		return contents;
+	}
+
+	/// Set a tag in a list of tags, removing any duplicates of it
+	static void set_tag_in_block(AssDialogueBlockOverride &block, std::string const& tag, std::string const& value) {
+		bool found = false;
+		std::erase_if(block.Tags, [&](AssOverrideTag &old) {
+			if (old.Name != tag && !(tag == "\\c" && old.Name == "\\1c"))
+				return false;
+			if (found)
+				return true;
+			old.Params[0].Set(value);
+			found = true;
+			return false;
+		});
+		if (!found)
+			block.AddTag(tag + value);
+	}
+
+	/// Set a tag in a transform
+	/// @return How far this moved transform_pos, which stays inside of the transform
+	int set_tag_in_transform(std::string const& tag, std::string const& value, transform_range transform) {
+		std::string text = line->Text.get();
+		std::string const old = text.substr(transform.start, transform.end - transform.start);
+
+		auto contents = parse_transform(transform);
+		set_tag_in_block(contents, tag, value);
+		// Without the braces, as this is only part of a block
+		std::string updated = contents.GetText();
+		updated = updated.substr(1, updated.size() - 2);
+
+		line->Text = text.replace(transform.start, old.size(), updated);
+		blocks = line->ParseTags();
+
+		// Tags after the position don't move it
+		int const unchanged = std::ranges::mismatch(old, updated).in1 - old.begin();
+		int const old_pos = transform_pos - static_cast<int>(transform.start);
+		if (old_pos <= unchanged)
+			return 0;
+		int const size_change = static_cast<int>(updated.size()) - static_cast<int>(old.size());
+		int const shift = std::clamp<int>(old_pos + size_change, unchanged, updated.size()) - old_pos;
+		transform_pos += shift;
+		return shift;
+	}
+
 	/// Set a tag at a position
 	/// @param norm_pos Position not counting override blocks
 	/// @param orig_pos Position in the line's text
 	/// @return How far this moved the text after the position
 	int set_tag(std::string const& tag, std::string const& value, int norm_pos, int orig_pos) {
+		if (auto transform = find_transform())
+			return set_tag_in_transform(tag, value, *transform);
+
 		int blockn = block_at_pos(norm_pos);
 
 		AssDialogueBlockPlain *plain = nullptr;
@@ -267,25 +373,7 @@ struct parsed_line {
 			blocks = line->ParseTags();
 		}
 		else if (ovr) {
-			std::string alt;
-			if (tag == "\\c") alt = "\\1c";
-			// Remove old of same
-			bool found = false;
-			for (size_t i = 0; i < ovr->Tags.size(); i++) {
-				std::string const& name = ovr->Tags[i].Name;
-				if (tag == name || alt == name) {
-					if (found) {
-						ovr->Tags.erase(ovr->Tags.begin() + i);
-						i--;
-					}
-					else {
-						ovr->Tags[i].Params[0].Set(value);
-						found = true;
-					}
-				}
-			}
-			if (!found)
-				ovr->AddTag(insert);
+			set_tag_in_block(*ovr, tag, value);
 
 			// Updating the text can also change the formatting of other tags
 			int const old_end = end_of_block(blockn);
@@ -340,14 +428,24 @@ void set_text_selection(const agi::Context *c, text_range range) {
 	c->textSelectionController->SetSelection(std::max(range.start, 0), std::max(range.end, 0));
 }
 
+/// Get the position to use for parsed_line::transform_pos. If any text which
+/// isn't part of a tag is selected then that's what should be changed, even if
+/// one of the ends of the selection is in a transform.
+int get_transform_pos(int sel_start, int norm_sel_start, int norm_sel_end) {
+	return norm_sel_start == norm_sel_end ? sel_start : -1;
+}
+
 template<typename Func>
 void update_lines(const agi::Context *c, wxString const& undo_msg, Func&& f) {
 	const auto active_line = c->selectionController->GetActiveLine();
-	const auto text_sel = get_text_selection(c);
+	auto text_sel = get_text_selection(c);
 	const auto [sel_start, sel_end] = get_range_to_edit(c);
 	const int norm_sel_start = normalize_pos(active_line->Text, sel_start);
 	const int norm_sel_end = normalize_pos(active_line->Text, sel_end);
 	int active_sel_shift = 0;
+	// Changing selected tags can make them shorter, so they can't stay selected
+	if (sel_start != sel_end && norm_sel_start == norm_sel_end)
+		text_sel.end = text_sel.start;
 
 	auto const& sel = c->selectionController->GetSelectedSet();
 	for (const auto line : sel) {
@@ -366,13 +464,14 @@ void toggle_override_tag(const agi::Context *c, bool (AssStyle::*field), const c
 		AssStyle const* const style = c->ass->GetStyle(line->Style);
 		bool state = style ? style->*field : AssStyle().*field;
 
-		parsed_line parsed(line);
+		parsed_line parsed(line, get_transform_pos(sel_start, norm_sel_start, norm_sel_end));
 		int blockn = parsed.block_at_pos(norm_sel_start);
 
 		state = parsed.get_value(blockn, state, tag);
 
 		int shift = parsed.set_tag(tag, state ? "0" : "1", norm_sel_start, sel_start);
-		if (sel_start != sel_end)
+		// Not if only tags are selected, as that'd set the same one again
+		if (norm_sel_start != norm_sel_end)
 			parsed.set_tag(tag, state ? "1" : "0", norm_sel_end, sel_end + shift);
 		return shift;
 	});
@@ -382,8 +481,9 @@ void show_color_picker(const agi::Context *c, agi::Color (AssStyle::*field), con
 	agi::Color initial_color;
 	const auto active_line = c->selectionController->GetActiveLine();
 	const auto text_sel = get_text_selection(c);
-	const int sel_start = get_range_to_edit(c).start;
+	const auto [sel_start, sel_end] = get_range_to_edit(c);
 	const int norm_sel_start = normalize_pos(active_line->Text, sel_start);
+	const int transform_pos = get_transform_pos(sel_start, norm_sel_start, normalize_pos(active_line->Text, sel_end));
 
 	auto const& sel = c->selectionController->GetSelectedSet();
 	struct line_info {
@@ -397,7 +497,7 @@ void show_color_picker(const agi::Context *c, agi::Color (AssStyle::*field), con
 		AssStyle const* const style = c->ass->GetStyle(line->Style);
 		agi::Color color = (style ? style->*field : AssStyle().*field);
 
-		parsed_line parsed(line);
+		parsed_line parsed(line, transform_pos);
 		int blockn = parsed.block_at_pos(norm_sel_start);
 
 		int a = parsed.get_value(blockn, (int)color.a, alpha, "\\alpha");
@@ -538,8 +638,11 @@ struct edit_font final : public Command {
 	STR_HELP("Select a font face and size")
 
 	void operator()(agi::Context *c) override {
-		const parsed_line active(c->selectionController->GetActiveLine());
-		const int insertion_point = normalize_pos(active.line->Text, get_range_to_edit(c).start);
+		const auto active_line = c->selectionController->GetActiveLine();
+		const auto range = get_range_to_edit(c);
+		const int insertion_point = normalize_pos(active_line->Text, range.start);
+		const parsed_line active(active_line,
+			get_transform_pos(range.start, insertion_point, normalize_pos(active_line->Text, range.end)));
 
 		auto font_for_line = [&](parsed_line const& line) -> wxFont {
 			const int blockn = line.block_at_pos(insertion_point);
@@ -562,8 +665,8 @@ struct edit_font final : public Command {
 		const wxFont font = wxGetFontFromUser(c->parent, initial);
 		if (!font.Ok() || font == initial) return;
 
-		update_lines(c, _("set font"), [&](AssDialogue *line, int sel_start, int, int norm_sel_start, int) {
-			parsed_line parsed(line);
+		update_lines(c, _("set font"), [&](AssDialogue *line, int sel_start, int, int norm_sel_start, int norm_sel_end) {
+			parsed_line parsed(line, get_transform_pos(sel_start, norm_sel_start, norm_sel_end));
 			const wxFont startfont = font_for_line(parsed);
 			int shift = 0;
 			auto do_set_tag = [&](const char *tag_name, std::string const& value) {
