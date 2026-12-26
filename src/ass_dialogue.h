@@ -108,6 +108,7 @@ public:
 	AssBlockType GetType() const override { return AssBlockType::OVERRIDE; }
 	std::string GetText() override;
 	void ParseTags();
+	/// Add a tag at the end, or before the first \t() animating the same thing
 	void AddTag(std::string const& tag);
 
 	/// Type of callback function passed to ProcessParameters

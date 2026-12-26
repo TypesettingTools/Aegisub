@@ -40,7 +40,11 @@
 
 #include <boost/range/adaptor/filtered.hpp>
 #include <boost/range/adaptor/transformed.hpp>
+
+#include <algorithm>
 #include <functional>
+#include <ranges>
+#include <string_view>
 
 using namespace boost::adaptors;
 
@@ -409,8 +413,42 @@ void AssDialogueBlockOverride::ParseTags() {
 		Tags.emplace_back(text.substr(start));
 }
 
+/// Do both tags set the same thing, so that the last one wins?
+static bool is_same_property(std::string_view a, std::string_view b) {
+	auto canonical = [](std::string_view name) -> std::string_view {
+		if (name == "\\c") return "\\1c";
+		if (name == "\\fr") return "\\frz";
+		if (name == "\\fs+" || name == "\\fs-") return "\\fs";
+		if (name == "\\iclip") return "\\clip";
+		return name;
+	};
+	// Tags which set more than one thing at once
+	auto includes = [](std::string_view all, std::string_view name) {
+		if (all == "\\alpha") return name == "\\1a" || name == "\\2a" || name == "\\3a" || name == "\\4a";
+		if (all == "\\bord") return name == "\\xbord" || name == "\\ybord";
+		if (all == "\\shad") return name == "\\xshad" || name == "\\yshad";
+		return false;
+	};
+	return canonical(a) == canonical(b) || includes(a, b) || includes(b, a);
+}
+
+static bool is_animation_of(AssOverrideTag const& tag, std::string_view name) {
+	if (tag.Name != "\\t" || tag.Params.empty() || tag.Params.back().omitted) return false;
+	auto const& animated = tag.Params.back().Get<AssDialogueBlockOverride*>()->Tags;
+	return std::ranges::any_of(animated,
+		[&](AssOverrideTag const& t) { return is_same_property(t.Name, name); });
+}
+
 void AssDialogueBlockOverride::AddTag(std::string const& tag) {
-	Tags.emplace_back(tag);
+	AssOverrideTag new_tag(tag);
+
+	// After \t() it would end the animation, so put it in front of it. \r resets
+	// everything, so nothing before it matters.
+	auto start = std::ranges::find_if(Tags | std::views::reverse,
+		[](AssOverrideTag const& t) { return t.Name == "\\r"; }).base();
+	auto pos = std::ranges::find_if(start, Tags.end(),
+		[&](AssOverrideTag const& t) { return is_animation_of(t, new_tag.Name); });
+	Tags.insert(pos, std::move(new_tag));
 }
 
 static std::string tag_str(AssOverrideTag const& t) { return t; }
