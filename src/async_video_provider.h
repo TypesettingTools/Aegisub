@@ -85,7 +85,7 @@ class AsyncVideoProvider {
 	std::vector<std::shared_ptr<VideoFrame>> raw_buffers;
 
 	// Returns a monochromatic frame with the current dimensions
-	VideoFrame GetBlankFrame(bool white);
+	VideoFrame GetBlankFrame(bool white, bool shared = false);
 
 	/// Implementation of GetSubtitles, run on the worker thread
 	VideoFrame ProcSubtitles(double time);

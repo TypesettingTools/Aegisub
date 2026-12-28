@@ -287,7 +287,8 @@ void FFmpegSourceVideoProvider::GetFrame(int n, VideoFrame &out) {
 	if (!frame)
 		throw VideoDecodeError(std::string("Failed to retrieve frame: ") +  ErrInfo.Buffer);
 
-	out.data.assign(frame->Data[0], frame->Data[0] + frame->Linesize[0] * Height);
+	out.data.Assign(frame->Data[0], size_t(frame->Linesize[0]) * Height);
+	unsigned char *dst = out.data.data();
 	out.flipped = false;
 	out.width = Width;
 	out.height = Height;
@@ -298,42 +299,48 @@ void FFmpegSourceVideoProvider::GetFrame(int n, VideoFrame &out) {
 		for (int x = 0; x < Height; ++x)
 			for (int y = 0; y < Width / 2; ++y)
 				for (int ch = 0; ch < 4; ++ch)
-					std::swap(out.data[frame->Linesize[0] * x + 4 * y + ch], out.data[frame->Linesize[0] * x + 4 * (Width - 1 - y) + ch]);
+					std::swap(dst[frame->Linesize[0] * x + 4 * y + ch], dst[frame->Linesize[0] * x + 4 * (Width - 1 - y) + ch]);
 
 	else if (VideoInfo->Flip < 0)
 		for (int x = 0; x < Height / 2; ++x)
 			for (int y = 0; y < Width; ++y)
 				for (int ch = 0; ch < 4; ++ch)
-					std::swap(out.data[frame->Linesize[0] * x + 4 * y + ch], out.data[frame->Linesize[0] * (Height - 1 - x) + 4 * y + ch]);
+					std::swap(dst[frame->Linesize[0] * x + 4 * y + ch], dst[frame->Linesize[0] * (Height - 1 - x) + 4 * y + ch]);
 
 	// Handle rotation
 	if (VideoInfo->Rotation % 360 == 180 || VideoInfo->Rotation % 360 == -180) {
-		auto data = std::move(out.data);
-		out.data.resize(Width * Height * 4);
+		auto unrotated = std::move(out.data);
+		const unsigned char *src = unrotated.data();
+		out.data.Allocate(size_t(Width) * Height * 4);
+		dst = out.data.data();
 		for (int x = 0; x < Height; ++x)
 			for (int y = 0; y < Width; ++y)
 				for (int ch = 0; ch < 4; ++ch)
-					out.data[4 * (Width * x + y) + ch] = data[frame->Linesize[0] * (Height - 1 - x) + 4 * (Width - 1 - y) + ch];
+					dst[4 * (Width * x + y) + ch] = src[frame->Linesize[0] * (Height - 1 - x) + 4 * (Width - 1 - y) + ch];
 		out.pitch = 4 * Width;
 	}
 	else if (VideoInfo->Rotation % 180 == 90 || VideoInfo->Rotation % 360 == -270) {
-		auto data = std::move(out.data);
-		out.data.resize(Width * Height * 4);
+		auto unrotated = std::move(out.data);
+		const unsigned char *src = unrotated.data();
+		out.data.Allocate(size_t(Width) * Height * 4);
+		dst = out.data.data();
 		for (int x = 0; x < Width; ++x)
 			for (int y = 0; y < Height; ++y)
 				for (int ch = 0; ch < 4; ++ch)
-					out.data[4 * (Height * x + y) + ch] = data[frame->Linesize[0] * y + 4 * (Width - 1 - x) + ch];
+					dst[4 * (Height * x + y) + ch] = src[frame->Linesize[0] * y + 4 * (Width - 1 - x) + ch];
 		out.width = Height;
 		out.height = Width;
 		out.pitch = 4 * Height;
 	}
 	else if (VideoInfo->Rotation % 180 == 270 || VideoInfo->Rotation % 360 == -90) {
-		auto data = std::move(out.data);
-		out.data.resize(Width * Height * 4);
+		auto unrotated = std::move(out.data);
+		const unsigned char *src = unrotated.data();
+		out.data.Allocate(size_t(Width) * Height * 4);
+		dst = out.data.data();
 		for (int x = 0; x < Width; ++x)
 			for (int y = 0; y < Height; ++y)
 				for (int ch = 0; ch < 4; ++ch)
-					out.data[4 * (Height * x + y) + ch] = data[frame->Linesize[0] * (Height - 1 - y) + 4 * x + ch];
+					dst[4 * (Height * x + y) + ch] = src[frame->Linesize[0] * (Height - 1 - y) + 4 * x + ch];
 		out.width = Height;
 		out.height = Width;
 		out.pitch = 4 * Height;

@@ -20,6 +20,7 @@
 #include "ass_file.h"
 #include "export_fixstyle.h"
 #include "include/aegisub/subtitles_provider.h"
+#include "shared_memory.h"
 #include "video_frame.h"
 #include "video_provider_manager.h"
 
@@ -45,9 +46,7 @@ std::shared_ptr<VideoFrame> AsyncVideoProvider::ProcFrame(int frame_number, doub
 	}
 
 	if (!frame) {
-		frame = std::make_shared<VideoFrame>();
-		if (!raw && subs_provider)
-			frame->data.SetAllocator(subs_provider->GetFrameAllocator());
+		frame = std::make_shared<VideoFrame>(!raw && subs_provider && subs_provider->NeedsSharedFrames());
 		pool.push_back(frame);
 	}
 
@@ -55,6 +54,7 @@ std::shared_ptr<VideoFrame> AsyncVideoProvider::ProcFrame(int frame_number, doub
 		source_provider->GetFrame(frame_number, *frame);
 	}
 	catch (VideoProviderError const& err) { throw VideoProviderErrorEvent(err); }
+	catch (SharedMemoryError const& err) { throw VideoProviderErrorEvent(VideoDecodeError(err.GetMessage())); }
 
 	if (raw || !subs_provider || !subs) return frame;
 
@@ -95,13 +95,15 @@ std::shared_ptr<VideoFrame> AsyncVideoProvider::ProcFrame(int frame_number, doub
 	return frame;
 }
 
-VideoFrame AsyncVideoProvider::GetBlankFrame(bool white) {
-	VideoFrame result;
+VideoFrame AsyncVideoProvider::GetBlankFrame(bool white, bool shared) {
+	VideoFrame result(shared);
 	result.width = GetWidth();
 	result.height = GetHeight();
 	result.pitch = result.width * 4;
 	result.flipped = false;
-	result.data.resize(result.pitch * result.height, white ? 255 : 0);
+	size_t size = size_t(result.pitch) * result.height;
+	result.data.Allocate(size);
+	std::fill_n(result.data.data(), size, static_cast<unsigned char>(white ? 255 : 0));
 	return result;
 }
 
@@ -120,11 +122,13 @@ VideoFrame AsyncVideoProvider::ProcSubtitles(double time) {
 	// usually by blending many separate small images with alpha).
 	// To do this, draw the subtitles once on a black frame and once on a white frame
 	// and solve for the color and alpha.
-	VideoFrame frame_black = GetBlankFrame(false);
-	if (!subs || !subs_provider) return frame_black;
-	VideoFrame frame_white = GetBlankFrame(true);
+	if (!subs || !subs_provider) return GetBlankFrame(false);
+	VideoFrame frame_black, frame_white;
 
 	try {
+		bool shared = subs_provider->NeedsSharedFrames();
+		frame_black = GetBlankFrame(false, shared);
+		frame_white = GetBlankFrame(true, shared);
 		subs_provider->LoadSubtitles(subs.get());
 		subs_provider->DrawSubtitles(frame_black, time / 1000.);
 		subs_provider->DrawSubtitles(frame_white, time / 1000.);

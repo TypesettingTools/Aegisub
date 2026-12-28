@@ -258,7 +258,7 @@ void VideoOutGL::UploadFrameData(VideoFrame const& frame) {
 		size_t offset = ti.sourceY * frame.pitch + ti.sourceXOffset;
 		CHECK_ERROR(glBindTexture(GL_TEXTURE_2D, ti.textureID));
 		CHECK_ERROR(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ti.sourceW,
-			ti.sourceH, GL_BGRA_EXT, GL_UNSIGNED_BYTE, &frame.data[offset]));
+			ti.sourceH, GL_BGRA_EXT, GL_UNSIGNED_BYTE, frame.data.data() + offset));
 	}
 
 	CHECK_ERROR(glPixelStorei(GL_UNPACK_ROW_LENGTH, 0));

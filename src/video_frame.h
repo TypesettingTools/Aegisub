@@ -17,66 +17,57 @@
 #pragma once
 
 #include <cstddef>
-#include <functional>
 #include <memory>
 #include <vector>
 
+class SharedMemory;
 class wxImage;
 
-/// Memory holding a frame's pixels
-class FrameStorage {
-public:
-	virtual ~FrameStorage() = default;
-	virtual unsigned char *Data() const = 0;
-	virtual size_t Capacity() const = 0;
-};
-
-/// Allocates storage of at least the given size, or returns null to use
-/// ordinary memory instead
-using FrameAllocator = std::function<std::unique_ptr<FrameStorage>(size_t)>;
-
-/// A frame's pixels. This works like a std::vector<unsigned char>, but the
-/// memory can come from an allocator, which is used to share frames with
-/// sandboxed subtitle renderers so that they don't have to be copied. The
-/// allocator stays with the buffer it was set on, and isn't copied or moved
-/// along with the contents.
+/// The memory for a frame's pixels. Whether it can be shared with other
+/// processes is decided when it's created. Frames which subtitles are drawn
+/// on may have to be (see SubtitlesProvider::NeedsSharedFrames), so that
+/// sandboxed renderers can draw on them without copying them.
+///
+/// It can be moved but not copied, so that frames are never copied by accident.
 class FrameBuffer {
-	std::unique_ptr<FrameStorage> storage;
-	size_t used = 0;
-	FrameAllocator allocator;
-
-	std::unique_ptr<FrameStorage> NewStorage(size_t size) const;
+	bool use_shared;
+	/// Only one of these is used, depending on use_shared
+	std::vector<unsigned char> heap;
+	std::shared_ptr<SharedMemory> shared;
 
 public:
-	FrameBuffer() = default;
-	FrameBuffer(FrameBuffer const& other);
-	FrameBuffer(FrameBuffer&& other) noexcept;
-	FrameBuffer& operator=(FrameBuffer const& other);
-	FrameBuffer& operator=(FrameBuffer&& other) noexcept;
+	explicit FrameBuffer(bool use_shared = false) : use_shared(use_shared) { }
+	FrameBuffer(FrameBuffer&&) noexcept = default;
+	FrameBuffer& operator=(FrameBuffer&&) noexcept = default;
 
-	/// Use allocator for any memory allocated from now on
-	void SetAllocator(FrameAllocator allocator) { this->allocator = std::move(allocator); }
-	/// The memory holding the contents, if any
-	FrameStorage *Storage() const { return storage.get(); }
+	/// Make room for at least size bytes. The contents aren't kept if that
+	/// needs a new allocation. Throws SharedMemoryError if it fails to
+	/// allocate shared memory.
+	void Allocate(size_t size);
+	/// Replace the contents with a copy of size bytes from src
+	void Assign(const unsigned char *src, size_t size);
 
-	unsigned char *data() { return storage ? storage->Data() : nullptr; }
-	const unsigned char *data() const { return storage ? storage->Data() : nullptr; }
-	size_t size() const { return used; }
-	bool empty() const { return used == 0; }
-	unsigned char& operator[](size_t i) { return data()[i]; }
-	const unsigned char& operator[](size_t i) const { return data()[i]; }
+	unsigned char *data();
+	const unsigned char *data() const;
+	/// Number of bytes allocated, which may be more than the frame needs
+	size_t size() const;
 
-	void assign(const unsigned char *first, const unsigned char *last);
-	/// Resize, keeping the existing contents and setting any new bytes to value
-	void resize(size_t size, unsigned char value = 0);
+	/// The shared memory which the pixels are in, or null if they aren't in any
+	std::shared_ptr<SharedMemory> const& Shared() const { return shared; }
 };
 
 struct VideoFrame {
 	FrameBuffer data;
-	int width;
-	int height;
-	int pitch;
-	bool flipped;
+	int width = 0;
+	int height = 0;
+	int pitch = 0;
+	bool flipped = false;
+
+	/// @param shared Whether to use memory which can be shared with other processes
+	explicit VideoFrame(bool shared = false) : data(shared) { }
+
+	/// Copy another frame's pixels into this frame's own memory
+	void CopyFrom(VideoFrame const& other);
 };
 
 wxImage GetImage(VideoFrame const& frame);

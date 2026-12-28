@@ -28,10 +28,7 @@ struct CachedFrame {
 	VideoFrame frame;
 	int frame_number;
 
-	CachedFrame(VideoFrame const& frame, int frame_number)
-	: frame(frame), frame_number(frame_number) { }
-
-	CachedFrame(CachedFrame const&) = delete;
+	explicit CachedFrame(int frame_number) : frame_number(frame_number) { }
 };
 
 /// @class VideoProviderCache
@@ -80,7 +77,7 @@ void VideoProviderCache::GetFrame(int n, VideoFrame &out) {
 	for (auto cur = cache.begin(); cur != cache.end(); ++cur) {
 		if (cur->frame_number == n) {
 			cache.splice(cache.begin(), cache, cur); // Move to front
-			out = cache.front().frame;
+			out.CopyFrom(cache.front().frame);
 			return;
 		}
 
@@ -95,7 +92,7 @@ void VideoProviderCache::GetFrame(int n, VideoFrame &out) {
 		cache.front().frame_number = -1;
 	}
 	else
-		cache.emplace_front(VideoFrame{}, -1);
+		cache.emplace_front(-1);
 
 	try {
 		master->GetFrame(n, cache.front().frame);
@@ -105,7 +102,7 @@ void VideoProviderCache::GetFrame(int n, VideoFrame &out) {
 		throw;
 	}
 	cache.front().frame_number = n;
-	out = cache.front().frame;
+	out.CopyFrom(cache.front().frame);
 }
 }
 

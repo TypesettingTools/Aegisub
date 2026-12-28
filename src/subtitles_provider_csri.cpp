@@ -93,7 +93,7 @@ public:
 
 	void DrawSubtitles(VideoFrame &dst, double time) override;
 	void ResetReportedErrors() override;
-	FrameAllocator GetFrameAllocator() override { return csri_host::SharedFrameAllocator(); }
+	bool NeedsSharedFrames() const override { return true; }
 };
 
 CSRISubtitlesProvider::CSRISubtitlesProvider(std::string renderer_name)
@@ -171,7 +171,8 @@ void CSRISubtitlesProvider::LoadSubtitles(const char *, size_t) {
 }
 
 void CSRISubtitlesProvider::DrawSubtitles(VideoFrame &dst, double time) {
-	if (dst.data.size() < size_t(dst.pitch) * dst.height) return;
+	if (!dst.data.Shared())
+		throw agi::InternalError("CSRI renderers can only draw on frames in shared memory");
 
 	std::lock_guard<std::mutex> lock(mutex);
 	WithHost([&](csri_host::Host& h, bool) {

@@ -7,14 +7,14 @@
 
 #pragma once
 
-#include "../video_frame.h"
-
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+struct VideoFrame;
 
 namespace csri_host {
 
@@ -23,11 +23,6 @@ namespace csri_host {
 struct Error : std::runtime_error {
 	using std::runtime_error::runtime_error;
 };
-
-/// Allocates frame memory which hosts can draw on without copying it. Hosts
-/// can write to it at any time once they've drawn on it, so it mustn't be
-/// used for anything but frames which subtitles are drawn on.
-FrameAllocator SharedFrameAllocator();
 
 /// A running aegisub-csri-host process. Not thread-safe.
 class Host {
@@ -45,8 +40,8 @@ public:
 	bool OpenRenderer(std::string const& name);
 	/// Load a script, returning false if the renderer couldn't load it
 	bool LoadSubtitles(const char *data, size_t len);
-	/// Render subtitles onto a BGRx frame. Frames whose memory came from
-	/// SharedFrameAllocator() are drawn on in place, and others are copied.
+	/// Render subtitles onto a BGRx frame in shared memory. The host can also
+	/// write to that memory at any time afterwards.
 	void Render(VideoFrame &frame, double time);
 };
 

@@ -416,7 +416,7 @@ void YUV4MPEGVideoProvider::GetFrame(int n, VideoFrame &frame) {
 	auto src_y = reinterpret_cast<const unsigned char *>(file.read(seek_table[n], frame_sz).data());
 	auto src_u = src_y + luma_sz;
 	auto src_v = src_u + chroma_sz;
-	frame.data.resize(decoded_frame_sz);
+	frame.data.Allocate(decoded_frame_sz);
 	unsigned char *dst = frame.data.data();
 
 	for (int py = 0; py < h; ++py) {
