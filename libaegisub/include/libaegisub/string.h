@@ -14,7 +14,9 @@
 
 #pragma once
 
+#include <ranges>
 #include <string>
+#include <string_view>
 
 namespace agi {
 namespace detail {
@@ -29,7 +31,7 @@ inline void AppendStr(std::string& target, std::initializer_list<std::string_vie
 }
 
 template<typename Range>
-void AppendJoin(std::string& str, std::string_view sep, Range const& range)
+void AppendJoin(std::string& str, std::string_view sep, Range&& range)
 {
 	auto begin = std::begin(range);
 	auto end = std::end(range);
@@ -43,9 +45,9 @@ void AppendJoin(std::string& str, std::string_view sep, Range const& range)
 }
 
 template<typename Range>
-std::string Join(std::string_view sep, Range const& range) {
+std::string Join(std::string_view sep, Range&& range) {
 	std::string str;
-	AppendJoin(str, sep, range);
+	AppendJoin(str, sep, std::forward<Range>(range));
 	return str;
 }
 
@@ -60,4 +62,25 @@ template<typename... Args>
 void AppendStr(std::string& str, Args&&... args) {
 	detail::AppendStr(str, {args...});
 }
+
+namespace join_detail {
+struct JoinFn {
+    std::string_view sep;
+
+    template <std::ranges::input_range R>
+    constexpr std::string operator()(R&& r) const {
+        return Join(sep, std::forward<R>(r));
+    }
+
+    template <std::ranges::input_range R>
+    friend constexpr std::string operator|(R&& r, const JoinFn& fn) {
+        return fn(std::forward<R>(r));
+    }
+};
+} // namespace join_detail
+
+inline auto join(std::string_view sep = "") {
+	return join_detail::JoinFn{sep};
+}
+
 } // namespace agi

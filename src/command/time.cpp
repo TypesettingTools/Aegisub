@@ -211,7 +211,7 @@ struct time_snap_scene final : public validate_video_loaded {
 			next = c->project->VideoProvider()->GetFrameCount();
 		}
 		else {
-			auto kf = std::lower_bound(keyframes.begin(), keyframes.end(), curFrame);
+			auto kf = std::ranges::lower_bound(keyframes, curFrame);
 			if (*kf == curFrame) {
 				prev = *kf;
 				next = *(kf + 1);

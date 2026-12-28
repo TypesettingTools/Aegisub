@@ -19,28 +19,14 @@
 #include "libaegisub/io.h"
 #include "libaegisub/json.h"
 #include "libaegisub/log.h"
+#include "libaegisub/util.h"
 
 #include <algorithm>
-#include <boost/range/algorithm/equal_range.hpp>
 #include <tuple>
 #include <utility>
 
 namespace agi::hotkey {
 namespace {
-struct combo_cmp {
-	bool operator()(const Combo *a, const Combo *b) {
-		return a->Str() < b->Str();
-	}
-
-	bool operator()(const Combo *a, std::string_view b) {
-		return a->Str() < b;
-	}
-
-	bool operator()(std::string_view a, const Combo *b) {
-		return a < b->Str();
-	}
-};
-
 struct hotkey_visitor : json::ConstVisitor {
 	std::string_view context;
 	std::string_view command;
@@ -111,7 +97,7 @@ void Hotkey::BuildHotkey(std::string_view context, json::Object const& hotkeys) 
 std::string_view Hotkey::Scan(std::string_view context, std::string_view str, bool always) const {
 	std::string_view local, dfault;
 
-	for (auto [index, end] = boost::equal_range(str_map, str, combo_cmp()); index != end; ++index) {
+	for (auto [index, end] = std::ranges::equal_range(str_map, str, {}, &Combo::Str); index != end; ++index) {
 		std::string_view ctext = (*index)->Context();
 
 		if (always && ctext == "Always") {
@@ -137,7 +123,7 @@ std::string_view Hotkey::Scan(std::string_view context, std::string_view str, bo
 }
 
 bool Hotkey::HasHotkey(std::string_view context, std::string_view str) const {
-	for (auto [index, end] = boost::equal_range(str_map, str, combo_cmp()); index != end; ++index) {
+	for (auto [index, end] = std::ranges::equal_range(str_map, str, {}, &Combo::Str); index != end; ++index) {
 		if (context == (*index)->Context())
 			return true;
 	}
@@ -154,8 +140,7 @@ std::vector<std::string> Hotkey::GetHotkeys(std::string_view context, std::strin
 			ret.emplace_back(it->second.Str());
 	}
 
-	sort(ret.begin(), ret.end());
-	ret.erase(unique(ret.begin(), ret.end()), ret.end());
+	agi::util::sort_dedup(ret);
 
 	return ret;
 }
@@ -199,7 +184,7 @@ void Hotkey::UpdateStrMap() {
 	for (auto const& combo : cmd_map)
 		str_map.push_back(&combo.second);
 
-	sort(begin(str_map), end(str_map), combo_cmp());
+	std::ranges::sort(str_map, {}, &Combo::Str);
 }
 
 void Hotkey::SetHotkeyMap(HotkeyMap new_map) {

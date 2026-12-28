@@ -40,9 +40,10 @@
 #include <boost/regex.hpp>
 #include <boost/spirit/include/karma_generate.hpp>
 #include <boost/spirit/include/karma_int.hpp>
+#include <ranges>
 #include <string_view>
 
-using namespace boost::adaptors;
+using namespace std::ranges::views;
 
 static int next_id = 0;
 
@@ -264,10 +265,8 @@ void AssDialogue::StripTags() {
 	Text = GetStrippedText();
 }
 
-static std::string get_text(std::unique_ptr<AssDialogueBlock> &d) { return d->GetText(); }
 void AssDialogue::UpdateText(std::vector<std::unique_ptr<AssDialogueBlock>>& blocks) {
-	if (blocks.empty()) return;
-	Text = agi::Join("", blocks | transformed(get_text));
+	Text = blocks | transform(&AssDialogueBlock::GetText) | agi::join();
 }
 
 bool AssDialogue::CollidesWith(const AssDialogue *target) const {
@@ -275,8 +274,7 @@ bool AssDialogue::CollidesWith(const AssDialogue *target) const {
 	return ((Start < target->Start) ? (target->Start < End) : (Start < target->End));
 }
 
-static std::string get_text_p(AssDialogueBlock *d) { return d->GetText(); }
 std::string AssDialogue::GetStrippedText() const {
 	auto blocks = ParseTags();
-	return agi::Join("", blocks | agi::of_type<AssDialogueBlockPlain>() | transformed(get_text_p));
+	return blocks | agi::of_type<AssDialogueBlockPlain> | transform(&AssDialogueBlockPlain::GetText) | agi::join();
 }

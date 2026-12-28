@@ -642,7 +642,7 @@ namespace {
 
 	void LuaScript::UnregisterCommand(LuaCommand *command)
 	{
-		macros.erase(remove(macros.begin(), macros.end(), command), macros.end());
+		std::erase(macros, command);
 	}
 
 	void LuaScript::RegisterFilter(LuaExportFilter *filter)
@@ -822,7 +822,7 @@ namespace {
 		rows.reserve(sel.size());
 		for (auto line : sel)
 			rows.push_back(line->Row + offset + 1);
-		sort(begin(rows), end(rows));
+		std::ranges::sort(rows);
 		return rows;
 	}
 

@@ -179,7 +179,7 @@ void OptionPage::OptionChoice(PageSection section, const wxString &name, const w
 	wxArrayString choices_translated;
 	if (translate) {
 		choices_translated.reserve(choices.size());
-		std::transform(choices.begin(), choices.end(), std::back_inserter(choices_translated), [](const wxString &s) { return wxGetTranslation(s); });
+		std::ranges::transform(choices, std::back_inserter(choices_translated), [](const wxString &s) { return wxGetTranslation(s); });
 	}
 
 	auto cb = new wxComboBox(section.box, -1, wxEmptyString, wxDefaultPosition, wxDefaultSize, translate ? choices_translated : choices, wxCB_READONLY | wxCB_DROPDOWN);

@@ -53,7 +53,7 @@ void SelectionController::SetSelectionAndActive(Selection new_selection, AssDial
 
 std::vector<AssDialogue *> SelectionController::GetSortedSelection() const {
 	std::vector<AssDialogue *> ret(selection.begin(), selection.end());
-	sort(begin(ret), end(ret), [](AssDialogue *a, AssDialogue *b) { return a->Row < b->Row; });
+	std::ranges::sort(ret, {}, &AssDialogue::Row);
 	return ret;
 }
 

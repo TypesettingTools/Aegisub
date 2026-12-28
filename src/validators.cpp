@@ -117,7 +117,7 @@ void DoubleValidator::OnChar(wxKeyEvent& event) {
 
 	auto str = new_value(static_cast<wxTextCtrl *>(GetWindow()), chr);
 	if (decimal_sep != '.')
-		replace(begin(str), end(str), (char)decimal_sep, '.');
+		std::ranges::replace(str, (char)decimal_sep, '.');
 
 	double parsed;
 	bool can_parse = agi::util::try_parse(str, &parsed);
@@ -134,7 +134,7 @@ void DoubleValidator::OnChar(wxKeyEvent& event) {
 bool DoubleValidator::TransferToWindow() {
 	auto str = std::to_wstring(*value);
 	if (decimal_sep != '.')
-		std::replace(str.begin(), str.end(), L'.', decimal_sep);
+		std::ranges::replace(str, L'.', decimal_sep);
 	if (str.find(decimal_sep) != str.npos) {
 		while (str.back() == '0')
 			str.pop_back();
@@ -148,7 +148,7 @@ bool DoubleValidator::TransferFromWindow() {
 	if (!Validate(ctrl)) return false;
 	auto str = from_wx(ctrl->GetValue());
 	if (decimal_sep != '.')
-		replace(begin(str), end(str), (char)decimal_sep, '.');
+		std::ranges::replace(str, (char)decimal_sep, '.');
 	agi::util::try_parse(str, value);
 	return true;
 }

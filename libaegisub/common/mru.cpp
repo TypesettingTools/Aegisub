@@ -82,7 +82,7 @@ MRUManager::MRUListMap &MRUManager::Find(std::string_view key) {
 
 void MRUManager::Add(std::string_view key, agi::fs::path const& entry) {
 	MRUListMap &map = Find(key);
-	auto it = find(begin(map), end(map), entry);
+	auto it = std::ranges::find(map, entry);
 	if (it == begin(map) && it != end(map))
 		return;
 	if (it != end(map))
@@ -96,8 +96,7 @@ void MRUManager::Add(std::string_view key, agi::fs::path const& entry) {
 }
 
 void MRUManager::Remove(std::string_view key, agi::fs::path const& entry) {
-	auto& map = Find(key);
-	map.erase(remove(begin(map), end(map), entry), end(map));
+	std::erase(Find(key), entry);
 	Flush();
 }
 

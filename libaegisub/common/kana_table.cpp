@@ -16,7 +16,7 @@
 
 #include "libaegisub/kana_table.h"
 
-#include <boost/range/algorithm.hpp>
+#include <algorithm>
 
 namespace {
 agi::kana_pair kana_to_romaji[] = {
@@ -578,43 +578,24 @@ agi::kana_pair romaji_to_kana[] = {
 	{"\xE3\x83\x85", "zu"},              // ヅ
 };
 
-bool cmp_kana(agi::kana_pair const& kp, std::string_view kana) {
-	return kp.kana < kana;
-}
-
-struct cmp_romaji {
-	bool operator()(agi::kana_pair const& kp, std::string_view romaji) const {
-		return kp.romaji < romaji;
-	}
-	bool operator()(std::string_view romaji, agi::kana_pair const& kp) const {
-		return romaji < kp.romaji;
-	}
-
-#ifdef _MSC_VER // debug iterator stuff needs this overload
-	bool operator()(agi::kana_pair const& a, agi::kana_pair const& b) const {
-		return a.romaji < b.romaji;
-	}
-#endif
-};
-
 }
 
 namespace agi {
 std::vector<std::string_view> kana_to_romaji(std::string_view kana) {
 	std::vector<std::string_view> ret;
-	for (auto pair = boost::lower_bound(::kana_to_romaji, kana, cmp_kana);
+	for (auto pair = std::ranges::lower_bound(::kana_to_romaji, kana, {}, &kana_pair::kana);
 		 pair != std::end(::kana_to_romaji) && pair->kana == kana;
 		 ++pair)
 		ret.push_back(pair->romaji);
 	return ret;
 }
 
-boost::iterator_range<const kana_pair *> romaji_to_kana(std::string_view romaji) {
+std::span<const kana_pair> romaji_to_kana(std::string_view romaji) {
 	for (size_t len = std::min<size_t>(3, romaji.size()); len > 0; --len) {
-		auto pair = boost::equal_range(::romaji_to_kana, romaji.substr(0, len), cmp_romaji());
-		if (pair.first != pair.second)
-			return boost::make_iterator_range(pair.first, pair.second);
+		auto pair = std::ranges::equal_range(::romaji_to_kana, romaji.substr(0, len), {}, &kana_pair::romaji);
+		if (pair.begin() != pair.end())
+			return std::span<const kana_pair>(pair.begin(), pair.size());
 	}
-	return boost::make_iterator_range(::romaji_to_kana, ::romaji_to_kana);
+	return {};
 }
 }

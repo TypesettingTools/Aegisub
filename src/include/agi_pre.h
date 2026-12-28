@@ -77,6 +77,7 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -101,10 +102,6 @@
 #include <boost/container/list.hpp>
 #include <boost/flyweight.hpp>
 #include <boost/io/ios_state.hpp>
-#include <boost/range/adaptor/filtered.hpp>
-#include <boost/range/adaptor/transformed.hpp>
-#include <boost/range/algorithm.hpp>
-#include <boost/range/irange.hpp>
 #include <boost/regex.hpp>
 #include <boost/interprocess/streams/bufferstream.hpp>
 #include <boost/interprocess/streams/vectorstream.hpp>

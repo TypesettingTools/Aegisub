@@ -29,9 +29,10 @@
 #include <libaegisub/log.h>
 #include <libaegisub/path.h>
 #include <libaegisub/thesaurus.h>
+#include <libaegisub/util.h>
 
+#include <algorithm>
 #include <boost/algorithm/string/case_conv.hpp>
-#include <boost/range/algorithm.hpp>
 
 Thesaurus::Thesaurus()
 : lang_listener(OPT_SUB("Tool/Thesaurus/Language", &Thesaurus::OnLanguageChanged, this))
@@ -62,15 +63,14 @@ static std::vector<std::string> langs(const char *ext) {
 	// Drop extensions and the th_ prefix
 	for (auto& fn : paths) fn = fn.substr(3, fn.size() - filter.size() + 1);
 
-	boost::sort(paths);
-	paths.erase(unique(begin(paths), end(paths)), end(paths));
+	agi::util::sort_dedup(paths);
 
 	return paths;
 }
 
 std::vector<std::string> Thesaurus::GetLanguageList() const {
 	if (languages.empty())
-		boost::set_intersection(langs("idx"), langs("dat"), back_inserter(languages));
+		std::ranges::set_intersection(langs("idx"), langs("dat"), back_inserter(languages));
 	return languages;
 }
 

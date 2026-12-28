@@ -95,7 +95,7 @@ class StyleRenamer {
 			}
 
 			auto blocks = diag.ParseTags();
-			for (auto block : blocks | agi::of_type<AssDialogueBlockOverride>())
+			for (auto block : blocks | agi::of_type<AssDialogueBlockOverride>)
 				block->ProcessParameters(&StyleRenamer::ProcessTag, this);
 			if (replace)
 				diag.UpdateText(blocks);

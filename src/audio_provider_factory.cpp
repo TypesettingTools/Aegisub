@@ -17,6 +17,7 @@
 #include "audio_provider_factory.h"
 
 #include "factory_manager.h"
+#include "libaegisub/util.h"
 #include "options.h"
 #include "utils.h"
 
@@ -69,8 +70,7 @@ std::vector<std::string> GetAudioProviderFileExtensions() {
 	std::vector<std::string> extensions;
 	for (auto const& provider : providers)
 		extensions.insert(extensions.end(), provider.extensions.begin(), provider.extensions.end());
-	std::sort(extensions.begin(), extensions.end());
-	extensions.erase(std::unique(extensions.begin(), extensions.end()), extensions.end());
+	agi::util::sort_dedup(extensions);
 	return extensions;
 }
 

@@ -267,15 +267,13 @@ namespace Automation4 {
 	// ScriptManager
 	void ScriptManager::Add(std::unique_ptr<Script> script)
 	{
-		if (find(scripts.begin(), scripts.end(), script) == scripts.end())
-			scripts.emplace_back(std::move(script));
-
+		scripts.emplace_back(std::move(script));
 		ScriptsChanged();
 	}
 
 	void ScriptManager::Remove(Script *script)
 	{
-		auto i = find_if(scripts.begin(), scripts.end(), [&](std::unique_ptr<Script> const& s) { return s.get() == script; });
+		auto i = std::ranges::find(scripts, script, &std::unique_ptr<Script>::get);
 		if (i != scripts.end())
 			scripts.erase(i);
 
@@ -299,7 +297,7 @@ namespace Automation4 {
 		macros.clear();
 		for (auto& script : scripts) {
 			std::vector<cmd::Command*> sfs = script->GetMacros();
-			copy(sfs.begin(), sfs.end(), back_inserter(macros));
+			std::ranges::copy(sfs, back_inserter(macros));
 		}
 		return macros;
 	}
@@ -483,9 +481,6 @@ namespace Automation4 {
 
 	void ScriptFactory::Register(std::unique_ptr<ScriptFactory> factory)
 	{
-		if (find(Factories().begin(), Factories().end(), factory) != Factories().end())
-			throw agi::InternalError("Automation 4: Attempt to register the same script factory multiple times. This should never happen.");
-
 		Factories().emplace_back(std::move(factory));
 	}
 

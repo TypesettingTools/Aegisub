@@ -20,7 +20,7 @@
 #include "libaegisub/fs.h"
 #include "libaegisub/util.h"
 
-#include <boost/range/algorithm/remove_if.hpp>
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 
@@ -63,9 +63,7 @@ void LogSink::Subscribe(std::unique_ptr<Emitter> em) {
 
 void LogSink::Unsubscribe(Emitter *em) {
 	queue->Sync([=, this] {
-		emitters.erase(
-			boost::remove_if(emitters, [=](std::unique_ptr<Emitter> const& e) { return e.get() == em; }),
-			emitters.end());
+		std::erase_if(emitters, [=](std::unique_ptr<Emitter> const& e) { return e.get() == em; });
 	});
 	LOG_D("agi/log/emitter/unsubscribe") << "Un-Subscribe: " << this;
 }

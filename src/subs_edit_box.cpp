@@ -387,7 +387,7 @@ void SubsEditBox::PopulateList(wxComboBox *combo, boost::flyweight<std::string> 
 
 	wxArrayString arrstr;
 	arrstr.reserve(values.size());
-	transform(values.begin(), values.end(), std::back_inserter(arrstr),
+	std::ranges::transform(values, std::back_inserter(arrstr),
 		(wxString (*)(std::string const&))to_wx);
 
 	arrstr.Sort();
@@ -461,7 +461,7 @@ void SubsEditBox::Commit(wxString const& desc, int type, bool amend, AssDialogue
 template<class setter>
 void SubsEditBox::SetSelectedRows(setter set, wxString const& desc, int type, bool amend) {
 	auto const& sel = c->selectionController->GetSelectedSet();
-	for_each(sel.begin(), sel.end(), set);
+	std::ranges::for_each(sel, set);
 	Commit(desc, type, amend, sel.size() == 1 ? *sel.begin() : nullptr);
 }
 

@@ -39,8 +39,7 @@ public:
 	Vector2D(float x, Vector2D y) : x(x), y(y.y) { }
 	Vector2D(Vector2D x, float y) : x(x.x), y(y) { }
 
-	bool operator ==(const Vector2D r) const { return x == r.x && y == r.y; }
-	bool operator !=(const Vector2D r) const { return x != r.x || y != r.y; }
+	bool operator ==(const Vector2D&) const = default;
 	explicit operator bool() const;
 
 	Vector2D operator -() const { return Vector2D(-x, -y); }

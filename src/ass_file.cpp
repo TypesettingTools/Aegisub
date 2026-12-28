@@ -261,21 +261,12 @@ uint32_t AssFile::AddExtradata(std::string_view key, std::string_view value) {
 }
 
 namespace {
-struct extradata_id_cmp {
-	bool operator()(ExtradataEntry const& e, uint32_t id) {
-		return e.id < id;
-	}
-	bool operator()(uint32_t id, ExtradataEntry const& e) {
-		return id < e.id;
-	}
-};
-
 template<typename ExtradataType, typename Func>
 void enumerate_extradata(ExtradataType&& extradata, std::vector<uint32_t> const& id_list, Func&& f) {
 	auto begin = extradata.begin(), end = extradata.end();
 	for (auto id : id_list) {
-		auto it = lower_bound(begin, end, id, extradata_id_cmp{});
-		if (it != end) {
+		auto it = std::ranges::lower_bound(begin, end, id, {}, &ExtradataEntry::id);
+		if (it != end && it->id == id) {
 			f(*it);
 			begin = it;
 		}
@@ -316,15 +307,15 @@ void AssFile::CleanExtradata() {
 			ids.reserve(keys_used.size());
 			for (auto const& used : keys_used)
 				ids.push_back(used.second);
-			std::sort(begin(ids), end(ids));
+			std::ranges::sort(ids);
 			line.ExtradataIds = std::move(ids);
 		}
 	}
 
 	if (ids_used.size() != Extradata.size()) {
 		// Erase all no-longer-used extradata entries
-		Extradata.erase(std::remove_if(begin(Extradata), end(Extradata), [&](ExtradataEntry const& e) {
+		std::erase_if(Extradata, [&](ExtradataEntry const& e) {
 			return !ids_used.count(e.id);
-		}), end(Extradata));
+		});
 	}
 }

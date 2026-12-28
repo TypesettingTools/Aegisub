@@ -41,9 +41,10 @@
 
 #include <list>
 
+#include <libaegisub/address_of_adaptor.h>
 #include <libaegisub/ass/time.h>
 
-#include <boost/range/algorithm.hpp>
+#include <algorithm>
 
 #include <wx/pen.h>
 
@@ -117,11 +118,9 @@ public:
 	///
 	/// Compares first on position, then on audio rendering style so that the
 	/// markers for the active line end up after those for the inactive lines.
-	bool operator<(DialogueTimingMarker const& other) const
+	auto operator<=>(DialogueTimingMarker const& other) const
 	{
-		if (position < other.position) return true;
-		if (position > other.position) return false;
-		return type < other.type;
+		return std::tie(position, type) <=> std::tie(other.position, other.type);
 	}
 
 	/// Swap the rendering style of this marker with that of the passed marker
@@ -129,25 +128,6 @@ public:
 	{
 		std::swap(style, other.style);
 		std::swap(feet, other.feet);
-	}
-};
-
-/// A comparison predicate for pointers to dialogue markers and millisecond positions
-struct marker_ptr_cmp
-{
-	bool operator()(const DialogueTimingMarker *lft, const DialogueTimingMarker *rgt) const
-	{
-		return *lft < *rgt;
-	}
-
-	bool operator()(const DialogueTimingMarker *lft, int rgt) const
-	{
-		return *lft < rgt;
-	}
-
-	bool operator()(int lft, const DialogueTimingMarker *rgt) const
-	{
-		return lft < *rgt;
 	}
 };
 
@@ -441,8 +421,8 @@ void AudioTimingControllerDialogue::GetMarkers(const TimeRange &range, AudioMark
 
 	// Copy inactive line markers in the range
 	copy(
-		boost::lower_bound(markers, range.begin(), marker_ptr_cmp()),
-		boost::upper_bound(markers, range.end(), marker_ptr_cmp()),
+		std::ranges::lower_bound(markers, range.begin(), {}, &DialogueTimingMarker::GetPosition),
+		std::ranges::upper_bound(markers, range.end(), {}, &DialogueTimingMarker::GetPosition),
 		back_inserter(out_markers));
 
 	video_position_provider.GetMarkers(range, out_markers);
@@ -489,7 +469,7 @@ void AudioTimingControllerDialogue::Next(NextMode mode)
 		// same marker gets set twice
 		active_line.GetRightMarker()->SetPosition(new_end_ms + default_duration);
 		active_line.GetLeftMarker()->SetPosition(new_end_ms);
-		boost::sort(markers, marker_ptr_cmp());
+		std::ranges::sort(markers, {}, agi::dereference);
 		modified_lines.insert(&active_line);
 		UpdateSelection();
 	}
@@ -620,7 +600,7 @@ std::vector<AudioMarker*> AudioTimingControllerDialogue::OnLeftClick(int ms, boo
 	{
 		// The use of GetPosition here is important, as otherwise it'll start
 		// after lines ending at the same time as the active line begins
-		auto it = boost::lower_bound(markers, clicked->GetPosition(), marker_ptr_cmp());
+		auto it = std::ranges::lower_bound(markers, clicked->GetPosition(), {}, &DialogueTimingMarker::GetPosition);
 		for (; it != markers.end() && !(*clicked < **it); ++it)
 			ret.push_back(*it);
 	}
@@ -679,8 +659,8 @@ void AudioTimingControllerDialogue::SetMarkers(std::vector<AudioMarker*> const& 
 		}
 	}
 
-	auto begin = boost::lower_bound(markers, min_ms, marker_ptr_cmp());
-	auto end = upper_bound(begin, markers.end(), max_ms, marker_ptr_cmp());
+	auto begin = std::ranges::lower_bound(markers, min_ms, {}, &DialogueTimingMarker::GetPosition);
+	auto end = std::ranges::upper_bound(begin, markers.end(), max_ms, {}, &DialogueTimingMarker::GetPosition);
 
 	// Update the markers
 	for (auto upd_marker : upd_markers)
@@ -695,7 +675,7 @@ void AudioTimingControllerDialogue::SetMarkers(std::vector<AudioMarker*> const& 
 		clicked_ms += snap;
 
 	// Resort the range
-	sort(begin, end, marker_ptr_cmp());
+	std::ranges::sort(begin, end, {}, agi::dereference);
 
 	if (auto_commit->GetBool()) DoCommit(false);
 	UpdateSelection();
@@ -802,7 +782,7 @@ void AudioTimingControllerDialogue::RegenerateMarkers()
 		line.GetMarkers(&markers);
 	for (auto const& line : inactive_lines)
 		line.GetMarkers(&markers);
-	boost::sort(markers, marker_ptr_cmp());
+	std::ranges::sort(markers, {}, agi::dereference);
 
 	AnnounceMarkerMoved();
 }
@@ -854,7 +834,7 @@ int AudioTimingControllerDialogue::SnapMarkers(int snap_range, std::vector<Audio
 	{
 		if (!marker_range.contains(*m)) return;
 		if (!inactive_markers.empty() && inactive_markers.back() == *m) return;
-		if (check && boost::find(active, m) != end(active)) return;
+		if (check && std::ranges::find(active, m) != end(active)) return;
 		inactive_markers.push_back(*m);
 	};
 
@@ -906,7 +886,7 @@ int AudioTimingControllerDialogue::SnapMarkers(int snap_range, std::vector<Audio
 			if (snap_distance == 0) return 0;
 		}
 
-		for (auto it = boost::lower_bound(inactive_markers, range.begin()); it != end(inactive_markers); ++it)
+		for (auto it = std::ranges::lower_bound(inactive_markers, range.begin()); it != end(inactive_markers); ++it)
 		{
 			check(*it, pos);
 			if (snap_distance == 0) return 0;

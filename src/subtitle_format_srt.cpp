@@ -439,7 +439,7 @@ bool SRTSubtitleFormat::CanSave(const AssFile *file) const {
 			return false;
 
 		auto blocks = line.ParseTags();
-		for (auto ovr : blocks | agi::of_type<AssDialogueBlockOverride>()) {
+		for (auto ovr : blocks | agi::of_type<AssDialogueBlockOverride>) {
 			// Verify that all overrides used are supported
 			for (auto const& tag : ovr->Tags) {
 				if (tag.Name.size() != 2)

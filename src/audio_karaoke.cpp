@@ -46,7 +46,7 @@
 
 template<class Container, class Value>
 static inline size_t last_lt_or_eq(Container const& c, Value const& v) {
-	auto it = lower_bound(c.begin(), c.end(), v);
+	auto it = std::ranges::lower_bound(c, v);
 	// lower_bound gives first >=
 	if (it == c.end() || *it > v)
 		--it;

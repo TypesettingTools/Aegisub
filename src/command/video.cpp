@@ -227,7 +227,7 @@ struct video_cycle_subtitles_provider final : public cmd::Command {
 		auto providers = SubtitlesProviderFactory::GetClasses();
 		if (providers.empty()) return;
 
-		auto it = find(begin(providers), end(providers), OPT_GET("Subtitle/Provider")->GetString());
+		auto it = std::ranges::find(providers, OPT_GET("Subtitle/Provider")->GetString());
 		if (it != end(providers)) ++it;
 		if (it == end(providers)) it = begin(providers);
 
@@ -377,7 +377,7 @@ struct video_frame_next_keyframe final : public validator_video_loaded {
 
 	void operator()(agi::Context *c) override {
 		auto const& kf = c->project->Keyframes();
-		auto pos = lower_bound(kf.begin(), kf.end(), c->videoController->GetFrameN() + 1);
+		auto pos = std::ranges::lower_bound(kf, c->videoController->GetFrameN() + 1);
 
 		c->videoController->JumpToFrame(pos == kf.end() ? c->project->VideoProvider()->GetFrameCount() - 1 : *pos);
 	}
@@ -449,7 +449,7 @@ struct video_frame_prev_keyframe final : public validator_video_loaded {
 			return;
 		}
 
-		auto pos = lower_bound(kf.begin(), kf.end(), c->videoController->GetFrameN());
+		auto pos = std::ranges::lower_bound(kf, c->videoController->GetFrameN());
 
 		if (pos != kf.begin())
 			--pos;

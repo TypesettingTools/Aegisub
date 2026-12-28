@@ -50,12 +50,12 @@ AssFixStylesFilter::AssFixStylesFilter()
 void AssFixStylesFilter::ProcessSubs(AssFile *subs) {
 	auto styles = subs->GetStyles();
 	for (auto& str : styles) boost::to_lower(str);
-	sort(begin(styles), end(styles));
+	std::ranges::sort(styles);
 
 	auto const default_style = boost::flyweight<std::string>("Default");
 	for (auto& diag : subs->Events) {
 		if (diag.Style == default_style) continue;
-		if (!binary_search(begin(styles), end(styles), boost::to_lower_copy(diag.Style.get())))
+		if (!std::ranges::binary_search(styles, boost::to_lower_copy(diag.Style.get())))
 			diag.Style = default_style;
 	}
 }

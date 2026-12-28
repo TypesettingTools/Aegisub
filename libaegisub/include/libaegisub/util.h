@@ -15,7 +15,6 @@
 #pragma once
 
 #include <algorithm>
-#include <boost/range/irange.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -75,22 +74,18 @@ namespace agi::util {
 	/// elsewhere (because libstdc++ 4.7 is missing it).
 	void sleep_for(int ms);
 
-	// boost.range doesn't have wrappers for the C++11 stuff
-	template<typename Range, typename Predicate>
-	bool any_of(Range&& r, Predicate&& p) {
-		return std::any_of(std::begin(r), std::end(r), std::forward<Predicate>(p));
-	}
-
 	/// Get the value of an environment variable
 	/// @param name Name of the variable
 	/// @return The value as UTF-8, or nullopt if the variable isn't set
 	std::optional<std::string> GetEnv(const char *name);
 
+	/// Sort and deduplicate a vector
+	template<typename T>
+	void sort_dedup(std::vector<T>& vec) {
+		std::ranges::sort(vec);
+		vec.erase(std::ranges::unique(vec).begin(), vec.end());
+	}
+
 	std::string ErrorString(int error);
 	void InitLocale();
-
-	template<typename Integer>
-	auto range(Integer end) -> decltype(boost::irange<Integer>(0, end)) {
-		return boost::irange<Integer>(0, end);
-	}
 } // namespace agi::util

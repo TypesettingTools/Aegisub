@@ -489,7 +489,7 @@ void Project::LoadList(std::vector<agi::fs::path> const& files) {
 	// Keep these lists sorted
 
 	// Subtitle formats
-	const char *subsList[] = {
+	const std::string_view subsList[] = {
 		".ass",
 		".srt",
 		".ssa",
@@ -499,9 +499,6 @@ void Project::LoadList(std::vector<agi::fs::path> const& files) {
 
 	auto video_formats = VideoProviderFactory::GetFileExtensions();
 	auto audio_formats = GetAudioProviderFileExtensions();
-	auto search = [](auto const& formats, std::string const& str) {
-		return std::binary_search(formats.begin(), formats.end(), str);
-	};
 
 	agi::fs::path audio, video, subs, timecodes, keyframes;
 	for (auto file : files) {
@@ -534,11 +531,11 @@ void Project::LoadList(std::vector<agi::fs::path> const& files) {
 			continue;
 		}
 
-		if (subs.empty() && std::binary_search(std::begin(subsList), std::end(subsList), ext.c_str(), [](const char *a, const char *b) { return strcmp(a, b) < 0; }))
+		if (subs.empty() && std::ranges::binary_search(subsList, ext))
 			subs = file;
-		if (video.empty() && search(video_formats, ext))
+		if (video.empty() && std::ranges::binary_search(video_formats, ext))
 			video = file;
-		if (audio.empty() && search(audio_formats, ext))
+		if (audio.empty() && std::ranges::binary_search(audio_formats, ext))
 			audio = file;
 	}
 

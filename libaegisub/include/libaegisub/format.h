@@ -19,6 +19,7 @@
 #include <boost/interprocess/streams/vectorstream.hpp>
 #include <boost/io/ios_state.hpp>
 #include <libaegisub/fs.h>
+#include <string_view>
 #include <type_traits>
 
 class wxString;
@@ -63,8 +64,15 @@ struct writer<StreamChar, const Char *> {
 };
 
 template<typename StreamChar, typename Char>
+struct writer<StreamChar, std::basic_string_view<Char>> {
+	static void write(std::basic_ostream<StreamChar>& out, size_t max_len, std::basic_string_view<Char> value);
+};
+
+template<typename StreamChar, typename Char>
 struct writer<StreamChar, std::basic_string<Char>> {
-	static void write(std::basic_ostream<StreamChar>& out, size_t max_len, std::basic_string<Char> const& value);
+	static void write(std::basic_ostream<StreamChar>& out, size_t max_len, std::basic_string<Char> const& value) {
+		writer<StreamChar, std::basic_string_view<Char>>::write(out, max_len, value);
+	}
 };
 
 // Ensure things with specializations don't get implicitly initialized

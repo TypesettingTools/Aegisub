@@ -40,7 +40,6 @@
 #include <libaegisub/signal.h>
 
 #include <algorithm>
-#include <boost/range/algorithm/transform.hpp>
 #include <vector>
 
 #include <wx/button.h>
@@ -214,8 +213,9 @@ void DialogAutomation::UpdateDisplay()
 template<class Container>
 static bool has_file(Container const& c, agi::fs::path const& fn)
 {
-	return any_of(c.begin(), c.end(),
-		[&](std::unique_ptr<Automation4::Script> const& s) { return fn == s->GetFilename(); });
+	return std::ranges::any_of(c, [&](std::unique_ptr<Automation4::Script> const& s) {
+		return fn == s->GetFilename();
+	});
 }
 
 void DialogAutomation::OnAdd(wxCommandEvent &)
@@ -282,7 +282,7 @@ void DialogAutomation::OnInfo(wxCommandEvent &)
 		local_manager->GetScripts().size()));
 
 	info.push_back(_("Scripting engines installed:"));
-	boost::transform(Automation4::ScriptFactory::GetFactories(), append_info,
+	std::ranges::transform(Automation4::ScriptFactory::GetFactories(), append_info,
 		[](std::unique_ptr<Automation4::ScriptFactory> const& f) {
 			return fmt_wx("- %s (%s)", f->GetEngineName(), f->GetFilenamePattern());
 		});
@@ -296,16 +296,16 @@ void DialogAutomation::OnInfo(wxCommandEvent &)
 			ei->script->GetFilename().wstring(),
 			ei->script->GetLoadedState() ? (ei->script->GetWarnings().empty() ? _("Correctly loaded") : _("Loaded with warnings")) : _("Failed to load")));
 
-		boost::transform(ei->script->GetWarnings(), append_info, [](std::string s) {
+		std::ranges::transform(ei->script->GetWarnings(), append_info, [](auto& s) {
 			return fmt_tl("Warning: %s\n", s);
 		});
 
 		info.push_back(_("Features provided by script:\n"));
 
-		boost::transform(ei->script->GetMacros(), append_info, [this](const cmd::Command *f) {
+		std::ranges::transform(ei->script->GetMacros(), append_info, [this](const cmd::Command *f) {
 			return fmt_tl("    Macro: %s (%s)", f->StrDisplay(context), f->name());
 		});
-		boost::transform(ei->script->GetFilters(), append_info, [](const Automation4::ExportFilter* f) {
+		std::ranges::transform(ei->script->GetFilters(), append_info, [](const Automation4::ExportFilter* f) {
 			return fmt_tl("    Export filter: %s", f->GetName());
 		});
 	}

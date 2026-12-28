@@ -40,7 +40,7 @@ int actual_len(int max_len, const Char *value) {
 }
 
 template<typename Char>
-size_t actual_len(size_t max_len, std::basic_string<Char> value) {
+size_t actual_len(size_t max_len, std::basic_string_view<Char> value) {
 	if (max_len > 0 && static_cast<size_t>(max_len) < value.size())
 		return max_len;
 	return value.size();
@@ -208,7 +208,7 @@ void writer<StreamChar, const Char *>::write(std::basic_ostream<StreamChar>& out
 }
 
 template<typename StreamChar, typename Char>
-void writer<StreamChar, std::basic_string<Char>>::write(std::basic_ostream<StreamChar>& out, size_t max_len, std::basic_string<Char> const& value) {
+void writer<StreamChar, std::basic_string_view<Char>>::write(std::basic_ostream<StreamChar>& out, size_t max_len, std::basic_string_view<Char> value) {
 	do_write_str(out, value.data(), actual_len(max_len, value));
 }
 
@@ -216,10 +216,10 @@ template struct writer<char, const char *>;
 template struct writer<char, const wchar_t *>;
 template struct writer<wchar_t, const char *>;
 template struct writer<wchar_t, const wchar_t *>;
-template struct writer<char, std::string>;
-template struct writer<char, std::wstring>;
-template struct writer<wchar_t, std::string>;
-template struct writer<wchar_t, std::wstring>;
+template struct writer<char, std::string_view>;
+template struct writer<char, std::wstring_view>;
+template struct writer<wchar_t, std::string_view>;
+template struct writer<wchar_t, std::wstring_view>;
 
 namespace format_detail {
 

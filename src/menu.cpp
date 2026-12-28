@@ -38,7 +38,6 @@
 
 #include <algorithm>
 #include <boost/algorithm/string/case_conv.hpp>
-#include <boost/range/algorithm_ext/push_back.hpp>
 #include <boost/locale/collator.hpp>
 #include <vector>
 #include <wx/frame.h>
@@ -219,10 +218,10 @@ public:
 			return o.second == item;
 		};
 
-		auto it = find_if(dynamic_items.begin(), dynamic_items.end(), pred);
+		auto it = std::ranges::find_if(dynamic_items, pred);
 		if (it != dynamic_items.end())
 			dynamic_items.erase(it);
-		it = find_if(static_items.begin(), static_items.end(), pred);
+		it = std::ranges::find_if(static_items, pred);
 		if (it != static_items.end())
 			static_items.erase(it);
 	}
@@ -429,7 +428,7 @@ class AutomationMenu final : public wxMenu {
 		: displayname(displayname), command(command) { }
 
 		WorkItem *FindOrMakeSubitem(std::string const &name) {
-			auto sub = std::find_if(subitems.begin(), subitems.end(), [&](WorkItem const &item) { return item.displayname == name; });
+			auto sub = std::ranges::find(subitems, name, &WorkItem::displayname);
 			if (sub != subitems.end()) return &*sub;
 
 			subitems.emplace_back(name);
@@ -440,10 +439,7 @@ class AutomationMenu final : public wxMenu {
 			if (command) return;
 			for (auto &sub : subitems)
 				sub.Sort();
-			auto comp = boost::locale::comparator<std::string::value_type>();
-			std::sort(subitems.begin(), subitems.end(), [&](WorkItem const &a, WorkItem const &b){
-				return comp(a.displayname, b.displayname);
-			});
+			std::ranges::sort(subitems, boost::locale::comparator<char>(), &WorkItem::displayname);
 		}
 
 		void GenerateMenu(wxMenu *parent, AutomationMenu *am) {
@@ -471,7 +467,7 @@ class AutomationMenu final : public wxMenu {
 			Delete(items[i]);
 
 		auto macros = config::global_scripts->GetMacros();
-		boost::push_back(macros, c->local_scripts->GetMacros());
+		std::ranges::copy(c->local_scripts->GetMacros(), back_inserter(macros));
 		if (macros.empty()) {
 			Append(-1, _("No Automation macros loaded"))->Enable(false);
 			return;

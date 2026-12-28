@@ -25,8 +25,9 @@
 #include <libaegisub/line_iterator.h>
 #include <libaegisub/log.h>
 #include <libaegisub/path.h>
+#include <libaegisub/util.h>
 
-#include <boost/range/algorithm.hpp>
+#include <algorithm>
 
 #undef near
 #include <hunspell.hxx>
@@ -104,7 +105,7 @@ void HunspellSpellChecker::WriteUserDictionary() {
 	{
 		agi::io::Save writer(userDicPath);
 		writer.Get() << customWords.size() << "\n";
-		copy(customWords.begin(), customWords.end(), std::ostream_iterator<std::string>(writer.Get(), "\n"));
+		std::ranges::copy(customWords, std::ostream_iterator<std::string>(writer.Get(), "\n"));
 	}
 
 	// Announce a language change so that any other spellcheckers reload the
@@ -154,15 +155,14 @@ static std::vector<std::string> langs(const char *filter) {
 	// Drop extensions
 	for (auto& fn : paths) fn.resize(fn.size() - 4);
 
-	boost::sort(paths);
-	paths.erase(unique(begin(paths), end(paths)), end(paths));
+	agi::util::sort_dedup(paths);
 
 	return paths;
 }
 
 std::vector<std::string> HunspellSpellChecker::GetLanguageList() {
 	if (languages.empty())
-		boost::set_intersection(langs("*.dic"), langs("*.aff"), back_inserter(languages));
+		std::ranges::set_intersection(langs("*.dic"), langs("*.aff"), back_inserter(languages));
 	return languages;
 }
 

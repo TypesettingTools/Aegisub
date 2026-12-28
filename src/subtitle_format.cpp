@@ -69,14 +69,16 @@ SubtitleFormat::SubtitleFormat(std::string_view name)
 
 bool SubtitleFormat::CanReadFile(agi::fs::path const& filename, const char *) const {
 	auto wildcards = GetReadWildcards();
-	return agi::util::any_of(wildcards,
-		[&](std::string const& ext) { return agi::fs::HasExtension(filename, ext); });
+	return std::ranges::any_of(wildcards, [&](std::string const& ext) {
+		return agi::fs::HasExtension(filename, ext);
+	});
 }
 
 bool SubtitleFormat::CanWriteFile(agi::fs::path const& filename) const {
 	auto wildcards = GetWriteWildcards();
-	return agi::util::any_of(wildcards,
-		[&](std::string const& ext) { return agi::fs::HasExtension(filename, ext); });
+	return std::ranges::any_of(wildcards, [&](std::string const& ext) {
+		return agi::fs::HasExtension(filename, ext);
+	});
 }
 
 bool SubtitleFormat::CanSave(const AssFile *subs) const {
@@ -277,7 +279,7 @@ void SubtitleFormat::LoadFormats() {
 
 template<class Cont, class Pred>
 SubtitleFormat *find_or_throw(Cont &container, Pred pred) {
-	auto it = find_if(container.begin(), container.end(), pred);
+	auto it = std::ranges::find_if(container, pred);
 	if (it == container.end())
 		throw UnknownSubtitleFormatError("Subtitle format for extension not found");
 	return it->get();

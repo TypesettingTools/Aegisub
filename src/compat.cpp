@@ -8,15 +8,15 @@ wxArrayString lagi_MRU_wxAS(const char *list) {
 	auto const& vec = *config::mru->Get(list);
 	wxArrayString ret;
 	ret.reserve(vec.size());
-	transform(vec.begin(), vec.end(), std::back_inserter(ret),
-		[](agi::fs::path const& p) { return p.wstring(); });
+	std::ranges::transform(vec, std::back_inserter(ret),
+		&agi::fs::path::wstring);
 	return ret;
 }
 
 wxArrayString to_wx(std::span<const std::string> vec) {
 	wxArrayString ret;
 	ret.reserve(vec.size());
-	transform(vec.begin(), vec.end(), std::back_inserter(ret),
+	std::ranges::transform(vec, std::back_inserter(ret),
 	          (wxString (*)(std::string const&))to_wx);
 	return ret;
 }
@@ -24,7 +24,7 @@ wxArrayString to_wx(std::span<const std::string> vec) {
 wxArrayString to_wx(std::span<const std::string_view> vec) {
 	wxArrayString ret;
 	ret.reserve(vec.size());
-	transform(vec.begin(), vec.end(), std::back_inserter(ret),
+	std::ranges::transform(vec, std::back_inserter(ret),
 	          (wxString (*)(std::string_view))to_wx);
 	return ret;
 }

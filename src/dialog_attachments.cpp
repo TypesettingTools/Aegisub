@@ -38,6 +38,7 @@
 #include "utils.h"
 
 #include <algorithm>
+#include <boost/algorithm/string/case_conv.hpp>
 #include <optional>
 
 #include <wx/button.h>
@@ -49,23 +50,20 @@
 #include <wx/sizer.h>
 
 namespace {
-bool is_safe_attachment_filename(std::string const& filename) {
+bool is_safe_attachment_filename(std::string_view filename) {
 	if (filename.empty() || filename == "." || filename == "..")
 		return false;
 	if (filename.find_first_of("/\\:") != std::string::npos)
 		return false;
-	if (std::any_of(filename.begin(), filename.end(), [](unsigned char c) { return c < 0x20; }))
+	if (std::ranges::any_of(filename, [](unsigned char c) { return c < 0x20; }))
 		return false;
 
 #ifdef _WIN32
 	if (filename.back() == ' ' || filename.back() == '.')
 		return false;
 
-	auto basename = filename.substr(0, filename.find('.'));
-	for (auto& c : basename) {
-		if (c >= 'a' && c <= 'z')
-			c -= 'a' - 'A';
-	}
+	std::string basename(filename.substr(0, filename.find('.')));
+	boost::to_upper(basename);
 	if (basename == "CON" || basename == "PRN" || basename == "AUX" || basename == "NUL" || basename == "CLOCK$")
 		return false;
 	if (basename.size() == 4 && (basename.starts_with("COM") || basename.starts_with("LPT")) && basename[3] >= '1' && basename[3] <= '9')

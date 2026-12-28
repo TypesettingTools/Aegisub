@@ -21,7 +21,6 @@
 #include <algorithm>
 #include <optional>
 #include <utility>
-#include <boost/range/distance.hpp>
 
 namespace {
 constexpr std::array<std::string_view, 9> tokens = {
@@ -132,12 +131,12 @@ fs::path Path::MakeAbsolute(fs::path path, std::string_view token) const {
 std::string Path::Encode(fs::path const& path) const {
 	// Find the shortest encoding of path made relative to each token
 	std::string shortest = path.string();
-	size_t length = boost::distance(path);
+	size_t length = std::ranges::distance(path);
 	for (size_t i = 0; i < paths.size(); ++i) {
 		if (paths[i].empty()) continue;
 
 		const auto p = MakeRelative(path, tokens[i]);
-		const size_t d = boost::distance(p);
+		const size_t d = std::ranges::distance(p);
 		if (d < length) {
 			length = d;
 			shortest = (tokens[i]/p).string();

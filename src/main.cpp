@@ -407,7 +407,7 @@ agi::Context& AegisubApp::NewProjectContext() {
 			return;
 		}
 
-		frames.erase(remove(begin(frames), end(frames), frame), end(frames));
+		std::erase(frames, frame);
 		if (frames.empty()) {
 			ExitMainLoop();
 		}

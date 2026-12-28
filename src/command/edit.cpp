@@ -57,21 +57,16 @@
 
 #include <algorithm>
 #include <boost/algorithm/string.hpp>
-#include <boost/range/algorithm.hpp>
-#include <boost/range/adaptor/filtered.hpp>
-#include <boost/range/adaptor/indirected.hpp>
-#include <boost/range/adaptor/reversed.hpp>
-#include <boost/range/adaptor/sliced.hpp>
-#include <boost/range/adaptor/transformed.hpp>
 #include <boost/regex.hpp>
 #include <boost/tokenizer.hpp>
+#include <ranges>
 
 #include <wx/clipbrd.h>
 #include <wx/fontdlg.h>
 #include <wx/textentry.h>
 
 namespace {
-	using namespace boost::adaptors;
+	using namespace std::ranges::views;
 	using cmd::Command;
 
 struct validate_sel_nonempty : public Command {
@@ -168,8 +163,8 @@ struct parsed_line {
 	parsed_line(parsed_line&& r) = default;
 
 	const AssOverrideTag *find_tag(int blockn, std::string const& tag_name, std::string const& alt) const {
-		for (auto ovr : blocks | sliced(0, blockn + 1) | reversed | agi::of_type<AssDialogueBlockOverride>()) {
-			for (auto const& tag : ovr->Tags | reversed) {
+		for (auto ovr : std::span(blocks).subspan(0, blockn + 1) | reverse | agi::of_type<AssDialogueBlockOverride>) {
+			for (auto const& tag : ovr->Tags | reverse) {
 				if (tag.Name == tag_name || tag.Name == alt)
 					return &tag;
 			}
@@ -551,9 +546,8 @@ struct edit_find_replace final : public Command {
 };
 
 static void copy_lines(agi::Context *c) {
-	SetClipboard(join(c->selectionController->GetSortedSelection()
-		| transformed(static_cast<std::string(*)(AssDialogue*)>([](AssDialogue *d) { return d->GetEntryData(); })),
-		"\n"));
+	auto sel_lines = c->selectionController->GetSortedSelection();
+	SetClipboard(sel_lines | transform(&AssDialogue::GetEntryData) | agi::join("\n"));
 }
 
 static void delete_lines(agi::Context *c, wxString const& commit_message) {
@@ -976,9 +970,7 @@ struct edit_line_recombine final : public validate_sel_multiple {
 		auto active_line = c->selectionController->GetActiveLine();
 
 		std::vector<AssDialogue*> sel(sel_set.begin(), sel_set.end());
-		boost::sort(sel, [](const AssDialogue *a, const AssDialogue *b) {
-			return a->Start < b->Start;
-		});
+		std::ranges::sort(sel, {}, &AssDialogue::Start);
 
 		for (auto &diag : sel)
 			diag->Text = trim_text(diag->Text);
@@ -1026,8 +1018,8 @@ struct edit_line_recombine final : public validate_sel_multiple {
 
 		// Remove now non-existent lines from the selection
 		Selection lines, new_sel;
-		boost::copy(c->ass->Events | agi::address_of, inserter(lines, lines.begin()));
-		boost::set_intersection(lines, sel_set, inserter(new_sel, new_sel.begin()));
+		std::ranges::copy(c->ass->Events | agi::address_of, inserter(lines, lines.begin()));
+		std::ranges::set_intersection(lines, sel_set, inserter(new_sel, new_sel.begin()));
 
 		if (new_sel.empty())
 			new_sel.insert(*lines.begin());
@@ -1231,7 +1223,6 @@ struct edit_clear final : public Command {
 	}
 };
 
-std::string get_text(AssDialogueBlock &d) { return d.GetText(); }
 struct edit_clear_text final : public Command {
 	CMD_NAME("edit/clear/text")
 	STR_DISP("Clear Text")
@@ -1241,11 +1232,10 @@ struct edit_clear_text final : public Command {
 	void operator()(agi::Context *c) override {
 		AssDialogue *line = c->selectionController->GetActiveLine();
 		auto blocks = line->ParseTags();
-		line->Text = join(blocks
-			| indirected
-			| filtered([](AssDialogueBlock const& b) { return b.GetType() != AssBlockType::PLAIN; })
-			| transformed(get_text),
-			"");
+		line->Text = blocks
+			| filter([](auto&& b) { return b->GetType() != AssBlockType::PLAIN; })
+			| transform(&AssDialogueBlock::GetText)
+			| agi::join();
 		c->ass->Commit(_("clear line"), AssFile::COMMIT_DIAG_TEXT, -1, line);
 	}
 };

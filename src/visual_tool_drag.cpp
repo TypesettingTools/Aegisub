@@ -33,7 +33,6 @@
 #include <libaegisub/format.h>
 
 #include <algorithm>
-#include <boost/range/algorithm/binary_search.hpp>
 
 #include <wx/toolbar.h>
 
@@ -148,7 +147,7 @@ void VisualToolDrag::OnFrameChanged() {
 }
 
 template<class C, class T> static bool line_not_present(C const& set, T const& it) {
-	return std::none_of(set.begin(), set.end(), [&](typename C::value_type const& cmp) {
+	return std::ranges::none_of(set, [&](typename C::value_type const& cmp) {
 		return cmp->line == it->line;
 	});
 }
@@ -159,8 +158,8 @@ void VisualToolDrag::OnSelectedSetChanged() {
 
 	bool any_changed = false;
 	for (auto it = features.begin(); it != features.end(); ) {
-		bool was_selected = boost::binary_search(selection, it->line);
-		bool is_selected = boost::binary_search(new_sel, it->line);
+		bool was_selected = std::ranges::binary_search(selection, it->line);
+		bool is_selected = std::ranges::binary_search(new_sel, it->line);
 		if (was_selected && !is_selected) {
 			sel_features.erase(&*it++);
 			any_changed = true;
@@ -237,7 +236,7 @@ void VisualToolDrag::MakeFeatures(AssDialogue *diag, feature_list::iterator pos)
 	feat->type = DRAG_START;
 	feat->line = diag;
 
-	if (boost::binary_search(selection, diag))
+	if (std::ranges::binary_search(selection, diag))
 		sel_features.insert(feat.get());
 	features.insert(pos, *feat.release());
 
