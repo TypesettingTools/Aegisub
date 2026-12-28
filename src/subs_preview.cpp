@@ -79,7 +79,7 @@ void SubtitlesPreview::SetStyle(AssStyle const& new_style) {
 	*style = new_style;
 	style->name = "Default";
 	style->alignment = 5;
-	std::fill(style->Margin.begin(), style->Margin.end(), 0);
+	std::ranges::fill(style->Margin, 0);
 	style->UpdateData();
 	UpdateBitmap();
 }

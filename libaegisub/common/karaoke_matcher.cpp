@@ -20,10 +20,9 @@
 #include "libaegisub/exception.h"
 #include "libaegisub/kana_table.h"
 #include "libaegisub/unicode.h"
-#include "libaegisub/util.h"
 
+#include <algorithm>
 #include <boost/algorithm/string/case_conv.hpp>
-#include <boost/range/algorithm/copy.hpp>
 #include <unicode/brkiter.h>
 #include <unicode/coll.h>
 
@@ -148,8 +147,8 @@ agi::KaraokeMatchResult agi::AutoMatchKaraoke(std::vector<std::string_view> cons
 
 		std::vector<std::string_view> translit;
 		if (std::ssize(dest_string) >= cur.data() - dest_string.data() + 6)
-			boost::copy(kana_to_romaji(std::string_view(cur.data(), 6)), back_inserter(translit));
-		boost::copy(kana_to_romaji(dst.current()), back_inserter(translit));
+			std::ranges::copy(kana_to_romaji(std::string_view(cur.data(), 6)), back_inserter(translit));
+		std::ranges::copy(kana_to_romaji(dst.current()), back_inserter(translit));
 
 		// Search for it and the transliterated version in the source
 		size_t src_lookahead_max = (lookahead + 1) * max_character_length;
@@ -162,7 +161,7 @@ agi::KaraokeMatchResult agi::AutoMatchKaraoke(std::vector<std::string_view> cons
 
 			std::string lsyl(syl);
 			boost::to_lower(lsyl);
-			if (!(syl.starts_with(cur) || util::any_of(translit, [&](auto s) { return lsyl.starts_with(s); })))
+			if (!(syl.starts_with(cur) || std::ranges::any_of(translit, [&](auto s) { return lsyl.starts_with(s); })))
 				continue;
 
 			// The syllable immediately after the current one matched, so
@@ -286,12 +285,12 @@ bool KaraokeMatcher::UndoMatch() {
 	src_len = group.src.size();
 
 	auto dst_pos = group.dst.data() - destination_str.data();
-	auto it = std::find(character_positions.begin(), character_positions.end(), dst_pos);
+	auto it = std::ranges::find(character_positions, dst_pos);
 	assert(it != character_positions.end());
 	dst_start = it - character_positions.begin();
 
 	dst_pos = group.dst.data() + group.dst.size() - destination_str.data();
-	auto it2 = std::find(character_positions.begin(), character_positions.end(), dst_pos);
+	auto it2 = std::ranges::find(character_positions, dst_pos);
 	assert(it2 != character_positions.end());
 	dst_len = it2 - it;
 

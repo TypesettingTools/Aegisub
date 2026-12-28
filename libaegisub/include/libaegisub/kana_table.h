@@ -16,8 +16,8 @@
 
 #pragma once
 
-#include <boost/range/iterator_range_core.hpp>
-#include <string>
+#include <span>
+#include <string_view>
 #include <vector>
 
 namespace agi {
@@ -29,5 +29,5 @@ namespace agi {
 	/// Transliterated romaji for the given kana, or nullptr if not applicable
 	std::vector<std::string_view> kana_to_romaji(std::string_view kana);
 
-	boost::iterator_range<const kana_pair *> romaji_to_kana(std::string_view romaji);
+	std::span<const kana_pair> romaji_to_kana(std::string_view romaji);
 }

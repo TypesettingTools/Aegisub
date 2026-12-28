@@ -45,9 +45,11 @@
 #include "subs_controller.h"
 #include "video_controller.h"
 
+#include <iterator>
 #include <libaegisub/util.h>
 
 #include <algorithm>
+#include <ranges>
 
 #include <wx/dcbuffer.h>
 #include <wx/menu.h>
@@ -80,7 +82,7 @@ BaseGrid::BaseGrid(wxWindow* parent, agi::Context *context)
 
 	// The config can have fewer entries than there are columns
 	columns_visible.resize(columns.size(), true);
-	for (size_t i : agi::util::range(columns.size())) {
+	for (size_t i : std::views::iota(0, std::ssize(columns))) {
 		if (!columns_visible[i])
 			columns[i]->SetVisible(false);
 	}
@@ -259,7 +261,7 @@ void BaseGrid::OnSeek() {
 	lines = mid(0, lines, GetRows() - yPos);
 
 	auto it = begin(visible_rows);
-	for (int i : boost::irange(yPos, yPos + lines)) {
+	for (int i : std::views::iota(yPos, yPos + lines)) {
 		if (IsDisplayed(index_line_map[i])) {
 			if (it == end(visible_rows) || *it != i) {
 				Refresh(false);
@@ -280,7 +282,7 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 	for (wxRegionIterator region(GetUpdateRegion()); region; ++region) {
 		wxRect updrect = region.GetRect();
 		int x = 0;
-		for (size_t i : agi::util::range(columns.size())) {
+		for (size_t i : std::views::iota(0, std::ssize(columns))) {
 			int width = columns[i]->Width();
 			if (width && updrect.x < x + width && updrect.x + updrect.width > x) {
 				paint_columns[i] = true;
@@ -336,7 +338,7 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 		dc.DrawRectangle(0, 0, w, lineHeight);
 
 		int x = 0;
-		for (size_t i : agi::util::range(columns.size())) {
+		for (size_t i : std::views::iota(0, std::ssize(columns))) {
 			if (paint_columns[i])
 				paint_text(columns[i]->Header(), x, 0, i);
 			x += columns[i]->Width();
@@ -355,7 +357,7 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 	auto const& selection = context->selectionController->GetSelectedSet();
 	visible_rows.clear();
 
-	for (int i : agi::util::range(nDraw)) {
+	for (int i : std::views::iota(0, nDraw)) {
 		wxBrush color = row_colors.Default;
 		AssDialogue *curDiag = index_line_map[i + yPos];
 
@@ -390,7 +392,7 @@ void BaseGrid::OnPaint(wxPaintEvent &) {
 		// Draw text
 		int x = 0;
 		int y = (i + 1) * lineHeight;
-		for (size_t j : agi::util::range(columns.size())) {
+		for (size_t j : std::views::iota(0, std::ssize(columns))) {
 			if (paint_columns[j])
 				columns[j]->Paint(dc, x, y, curDiag, context);
 			x += columns[j]->Width();
@@ -558,7 +560,7 @@ void BaseGrid::OnContextMenu(wxContextMenuEvent &evt) {
 	}
 	else {
 		wxMenu menu;
-		for (size_t i : agi::util::range(columns.size())) {
+		for (size_t i : std::views::iota(0, std::ssize(columns))) {
 			if (columns[i]->CanHide())
 				menu.Append(MENU_SHOW_COL + i, columns[i]->Description(), "", wxITEM_CHECK)->Check(columns[i]->Visible());
 		}

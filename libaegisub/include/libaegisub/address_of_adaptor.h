@@ -16,37 +16,9 @@
 
 #pragma once
 
-#include <boost/range/adaptor/transformed.hpp>
+#include <ranges>
 
 namespace agi {
-namespace address_of_detail {
-	using namespace boost::adaptors;
-
-	// Tag type to select the operator| overload
-	struct address_of_tag_type { };
-
-	template<typename Iterator>
-	struct take_address_of {
-		using result_type = typename std::iterator_traits<Iterator>::pointer;
-		using input_type = typename std::iterator_traits<Iterator>::reference;
-
-		result_type operator()(input_type v) const { return &v; }
-	};
-
-	template<typename Rng>
-	auto operator|(Rng&& r, address_of_tag_type)
-		-> boost::transformed_range<take_address_of<typename Rng::iterator>, Rng>
-	{
-		return r | transformed(take_address_of<typename Rng::iterator>());
-	}
-
-	template<typename Rng>
-	auto operator|(Rng& r, address_of_tag_type)
-		-> boost::transformed_range<take_address_of<typename Rng::iterator>, Rng>
-	{
-		return r | transformed(take_address_of<typename Rng::iterator>());
-	}
-}
-
-const auto address_of = address_of_detail::address_of_tag_type{};
+constexpr auto address_of = std::ranges::views::transform([](auto& v) { return std::addressof(v); });
+constexpr auto dereference = [](auto&& p) -> decltype(auto) { return *std::forward<decltype(p)>(p); };
 }

@@ -116,7 +116,7 @@ DialogExport::DialogExport(agi::Context *c)
 	// Get selected filters
 	std::string const& selected = c->ass->Properties.export_filters;
 	for (auto token : agi::Split(selected, '|')) {
-		auto it = find(begin(filters), end(filters), token);
+		auto it = std::ranges::find(filters, token);
 		if (it != end(filters))
 			filter_list->Check(distance(begin(filters), it));
 	}

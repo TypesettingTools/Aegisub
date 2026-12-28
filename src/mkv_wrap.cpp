@@ -50,9 +50,9 @@
 #include <algorithm>
 #include <boost/algorithm/string/replace.hpp>
 #include <boost/lexical_cast.hpp>
-#include <boost/range/irange.hpp>
 #include <boost/tokenizer.hpp>
 #include <iterator>
+#include <ranges>
 
 #include <wx/choicdlg.h> // Keep this last so wxUSE_CHOICEDLG is set.
 
@@ -89,7 +89,7 @@ struct MkvStdIO final : InputStream {
 		auto *self = static_cast<MkvStdIO*>(st);
 		try {
 			unsigned cmp = 0;
-			for (auto i : boost::irange(start, self->file.size())) {
+			for (auto i : std::views::iota(start, self->file.size())) {
 				int c = self->file.read(i, 1)[0];
 				cmp = ((cmp << 8) | c) & 0xffffffff;
 				if (cmp == signature)
@@ -216,7 +216,7 @@ static bool read_subtitles(agi::ProgressSink *ps, MatroskaFile *file, MkvStdIO *
 	}
 
 	// Insert into file
-	sort(begin(subList), end(subList));
+	std::ranges::sort(subList);
 	for (auto order_value_pair : subList)
 		parser->AddLine(order_value_pair.second);
 	return true;
@@ -234,7 +234,7 @@ void MatroskaWrapper::GetSubtitles(agi::fs::path const& filename, AssFile *targe
 	std::vector<std::string> tracksNames;
 
 	// Find tracks
-	for (auto track : boost::irange(0u, tracks)) {
+	for (auto track : std::views::iota(0u, tracks)) {
 		auto trackInfo = mkv_GetTrackInfo(file, track);
 		if (trackInfo->Type != 0x11) continue;
 
@@ -322,7 +322,7 @@ bool MatroskaWrapper::HasSubtitles(agi::fs::path const& filename) {
 
 		// Find tracks
 		auto tracks = mkv_GetNumTracks(file);
-		for (auto track : boost::irange(0u, tracks)) {
+		for (auto track : std::views::iota(0u, tracks)) {
 			auto trackInfo = mkv_GetTrackInfo(file, track);
 
 			if (trackInfo->Type == 0x11) {

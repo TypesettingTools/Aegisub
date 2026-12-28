@@ -24,10 +24,10 @@
 #include <libaegisub/fs.h>
 #include <libaegisub/log.h>
 #include <libaegisub/string.h>
+#include <libaegisub/util.h>
 
 #include <wx/translation.h>
 
-#include <algorithm>
 #include <vector>
 
 std::unique_ptr<VideoProvider> CreateDummyVideoProvider(agi::fs::path const&, agi::ycbcr::Header, agi::BackgroundRunner *);
@@ -71,8 +71,7 @@ std::vector<std::string> VideoProviderFactory::GetFileExtensions() {
 	std::vector<std::string> extensions;
 	for (auto const& provider : providers)
 		extensions.insert(extensions.end(), provider.extensions.begin(), provider.extensions.end());
-	std::sort(extensions.begin(), extensions.end());
-	extensions.erase(std::unique(extensions.begin(), extensions.end()), extensions.end());
+	agi::util::sort_dedup(extensions);
 	return extensions;
 }
 

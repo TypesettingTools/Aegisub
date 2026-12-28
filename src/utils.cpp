@@ -190,9 +190,7 @@ void CleanCache(agi::fs::path const& directory, std::string const& file_type, ui
 			return;
 		}
 
-		sort(begin(cachefiles), end(cachefiles), [](cache_item const& a, cache_item const& b) {
-			return a.first < b.first;
-		});
+		std::ranges::sort(cachefiles, {}, &cache_item::first);
 
 		int deleted = 0;
 		for (auto const& i : cachefiles) {

@@ -161,7 +161,7 @@ namespace agi {
 			--last_word;
 			ret.push_back(line_starts[last_word]);
 		}
-		std::reverse(ret.begin(), ret.end());
+		std::ranges::reverse(ret);
 
 		if (wrap_mode != Wrap_Balanced)
 			unbalance(ret, widths, max_width, wrap_mode);

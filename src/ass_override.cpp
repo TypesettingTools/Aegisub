@@ -38,11 +38,10 @@
 #include <libaegisub/split.h>
 #include <libaegisub/string.h>
 
-#include <boost/range/adaptor/filtered.hpp>
-#include <boost/range/adaptor/transformed.hpp>
 #include <functional>
+#include <ranges>
 
-using namespace boost::adaptors;
+using namespace std::ranges::views;
 
 AssOverrideParameter::AssOverrideParameter(VariableDataType type, AssParameterClass classification)
 : type(type)
@@ -415,7 +414,7 @@ void AssDialogueBlockOverride::AddTag(std::string const& tag) {
 
 static std::string tag_str(AssOverrideTag const& t) { return t; }
 std::string AssDialogueBlockOverride::GetText() {
-	text = agi::Str("{", agi::Join("", Tags | transformed(tag_str)), "}");
+	text = agi::Str("{", Tags | transform(tag_str) | agi::join(), "}");
 	return text;
 }
 
@@ -459,7 +458,6 @@ void AssOverrideTag::SetText(const std::string &text) {
 	valid = false;
 }
 
-static std::string param_str(AssOverrideParameter const& p) { return p.Get<std::string>(); }
 AssOverrideTag::operator std::string() const {
 	std::string result = Name;
 
@@ -468,9 +466,10 @@ AssOverrideTag::operator std::string() const {
 	if (parentheses) result += "(";
 
 	// Add parameters
-	result += agi::Join(",", Params
-		| filtered([](AssOverrideParameter const& p) { return !p.omitted; } )
-		| transformed(param_str));
+	result += Params
+		| filter([](AssOverrideParameter const& p) { return !p.omitted; } )
+		| transform([](AssOverrideParameter const& p) { return p.Get<std::string>(); } )
+		| agi::join(",");
 
 	if (parentheses) result += ")";
 	return result;

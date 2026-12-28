@@ -44,10 +44,8 @@
 #include <libaegisub/ass/time.h>
 
 #include <algorithm>
-#include <boost/range/adaptor/filtered.hpp>
-#include <boost/range/algorithm.hpp>
-#include <boost/range/algorithm_ext/push_back.hpp>
 #include <functional>
+#include <ranges>
 #include <vector>
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -60,8 +58,6 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 #include <wx/valnum.h>
-
-using namespace boost::adaptors;
 
 namespace {
 /// @class DialogTimingProcessor
@@ -338,11 +334,12 @@ std::vector<AssDialogue*> DialogTimingProcessor::SortDialogues() {
 
 	auto valid_line = [&](const AssDialogue *d) { return !d->Comment && styles.count(d->Style); };
 	if (onlySelection->IsChecked())
-		boost::copy(c->selectionController->GetSelectedSet() | filtered(valid_line),
+		std::ranges::copy(c->selectionController->GetSelectedSet() | std::views::filter(valid_line),
 		    back_inserter(sorted));
 	else {
 		sorted.reserve(c->ass->Events.size());
-		boost::push_back(sorted, c->ass->Events | agi::address_of | filtered(valid_line));
+		std::ranges::copy(c->ass->Events | agi::address_of | std::views::filter(valid_line),
+			back_inserter(sorted));
 	}
 
 	// Check if rows are valid
@@ -357,14 +354,12 @@ std::vector<AssDialogue*> DialogTimingProcessor::SortDialogues() {
 		}
 	}
 
-	boost::sort(sorted, [](const AssDialogue *a, const AssDialogue *b) {
-		return a->Start < b->Start;
-	});
+	std::ranges::sort(sorted, {}, &AssDialogue::Start);
 	return sorted;
 }
 
 static int get_closest_kf(std::vector<int> const& kf, int frame) {
-	const auto pos = boost::upper_bound(kf, frame);
+	const auto pos = std::ranges::upper_bound(kf, frame);
 	// Return last keyframe if this is after the last one
 	if (pos == end(kf)) return kf.back();
 	// *pos is greater than frame, and *(pos - 1) is less than or equal to frame

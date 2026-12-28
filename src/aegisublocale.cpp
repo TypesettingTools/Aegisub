@@ -76,7 +76,7 @@ void AegisubLocale::Init(std::string const& language) {
 
 bool AegisubLocale::HasLanguage(std::string const& language) {
 	auto langs = GetTranslations()->GetAvailableTranslations(AEGISUB_CATALOG);
-	return std::find(langs.begin(), langs.end(), to_wx(language)) != langs.end();
+	return std::ranges::find(langs, to_wx(language)) != langs.end();
 }
 
 std::string AegisubLocale::PickLanguage() {
@@ -98,7 +98,7 @@ std::string AegisubLocale::PickLanguage() {
 	const int system_language = wxLocale::GetSystemLanguage();
 	if (system_language != wxLANGUAGE_UNKNOWN) {
 		const wxLanguageInfo *system_info = wxLocale::GetLanguageInfo(system_language);
-		auto it = std::find_if(langs.begin(), langs.end(), [=](wxString const& lang) {
+		auto it = std::ranges::find_if(langs, [=](wxString const& lang) {
 			const wxLanguageInfo *info = wxLocale::FindLanguageInfo(lang);
 			return system_info && info && LanguagesMatch(*system_info, *info);
 		});

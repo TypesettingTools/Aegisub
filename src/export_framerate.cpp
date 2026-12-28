@@ -201,7 +201,7 @@ void AssTransformFramerateFilter::TransformFrameRate(AssFile *subs) {
 
 		// Process stuff
 		auto blocks = line->ParseTags();
-		for (auto block : blocks | agi::of_type<AssDialogueBlockOverride>())
+		for (auto block : blocks | agi::of_type<AssDialogueBlockOverride>)
 			block->ProcessParameters(TransformTimeTags, this);
 		curDialogue.Start = newStart;
 		curDialogue.End = newEnd;

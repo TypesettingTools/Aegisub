@@ -95,7 +95,7 @@ struct SubsController::UndoInfo {
 		c->ass->Styles.clear();
 		c->ass->Extradata.clear();
 
-		sort(begin(selection), end(selection));
+		std::ranges::sort(selection);
 
 		AssDialogue *active_line = nullptr;
 		Selection new_sel;
@@ -110,7 +110,7 @@ struct SubsController::UndoInfo {
 			c->ass->Events.push_back(*copy);
 			if (copy->Id == active_line_id)
 				active_line = copy;
-			if (binary_search(begin(selection), end(selection), copy->Id))
+			if (std::ranges::binary_search(selection, copy->Id))
 				new_sel.insert(copy);
 		}
 		c->ass->Extradata = extradata;

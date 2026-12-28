@@ -336,7 +336,7 @@ typedef const std::vector<AssOverrideParameter> * param_vec;
 
 // Find a tag's parameters in a line or return nullptr if it's not found
 static param_vec find_tag(std::vector<std::unique_ptr<AssDialogueBlock>>& blocks, std::string const& tag_name) {
-	for (auto ovr : blocks | agi::of_type<AssDialogueBlockOverride>()) {
+	for (auto ovr : blocks | agi::of_type<AssDialogueBlockOverride>) {
 		for (auto const& tag : ovr->Tags) {
 			if (tag.Name == tag_name)
 				return &tag.Params;

@@ -18,10 +18,9 @@
 
 #include "charset_6937.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <iconv.h>
-
-#include <boost/range/algorithm/lower_bound.hpp>
 
 namespace {
 
@@ -111,21 +110,6 @@ struct extended_range {
 	const int value;
 };
 
-#ifdef _MSC_VER
-// Needed for msvc's debug assertions
-bool operator<(extended_range const& lft, extended_range const& rgt) {
-	return lft.codepoint < rgt.codepoint;
-}
-
-bool operator<(int lft, extended_range const& rgt) {
-	return lft < rgt.codepoint;
-}
-#endif
-
-bool operator<(extended_range const& lft, int rgt) {
-	return lft.codepoint < rgt;
-}
-
 // ISO-6937-2 values for codepoints that don't come in a nice contiguous block
 const extended_range iso6937_extended_codepoints[] = {
 	{ 0x02C7, 0xCF20 },
@@ -157,7 +141,7 @@ int get_iso6937(int codepoint) {
 	if (static_cast<size_t>(codepoint) < std::size(iso6937_codepoints))
 		return iso6937_codepoints[codepoint];
 
-	auto ext = boost::lower_bound(iso6937_extended_codepoints, codepoint);
+	auto ext = std::ranges::lower_bound(iso6937_extended_codepoints, codepoint, {}, &extended_range::codepoint);
 	if (ext == std::end(iso6937_extended_codepoints) || ext->codepoint != codepoint)
 		return 0;
 	return ext->value;

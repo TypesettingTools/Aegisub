@@ -21,9 +21,8 @@
 #include "libaegisub/string.h"
 
 #include <algorithm>
-#include <boost/range/adaptor/reversed.hpp>
 #include <cstring>
-#include <string_view>
+#include <ranges>
 
 #ifdef _MSC_VER
 // Disable warnings for noreturn functions having return types
@@ -191,7 +190,7 @@ int add_stack_trace(lua_State *L) {
 		}
 	}
 
-	push_value(L, agi::Join("\n", frames | boost::adaptors::reversed));
+	push_value(L, frames | std::views::reverse | agi::join("\n"));
 
 	return 1;
 }

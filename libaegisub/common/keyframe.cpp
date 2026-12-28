@@ -19,7 +19,7 @@
 #include "libaegisub/io.h"
 #include "libaegisub/line_iterator.h"
 
-#include <boost/range/algorithm/copy.hpp>
+#include <algorithm>
 
 namespace {
 std::vector<int> agi_keyframes(std::istream &file) {
@@ -95,7 +95,7 @@ void Save(agi::fs::path const& filename, std::vector<int> const& keyframes) {
 	std::ostream& of = file.Get();
 	of << "# keyframe format v1" << std::endl;
 	of << "fps " << 0 << std::endl;
-	boost::copy(keyframes, std::ostream_iterator<int>(of, "\n"));
+	std::ranges::copy(keyframes, std::ostream_iterator<int>(of, "\n"));
 }
 
 std::vector<int> Load(agi::fs::path const& filename) {

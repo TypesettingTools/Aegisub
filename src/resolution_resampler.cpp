@@ -144,10 +144,10 @@ namespace {
 
 		auto blocks = diag.ParseTags();
 
-		for (auto block : blocks | agi::of_type<AssDialogueBlockOverride>())
+		for (auto block : blocks | agi::of_type<AssDialogueBlockOverride>)
 			block->ProcessParameters(resample_tags, state);
 
-		for (auto drawing : blocks | agi::of_type<AssDialogueBlockDrawing>())
+		for (auto drawing : blocks | agi::of_type<AssDialogueBlockDrawing>)
 			drawing->text = transform_drawing(drawing->text, 0, 0, state->rx / state->ar, state->ry);
 
 		for (size_t i = 0; i < 3; ++i) {

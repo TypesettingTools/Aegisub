@@ -74,8 +74,8 @@ void AudioMarkerProviderKeyframes::Update() {
 
 void AudioMarkerProviderKeyframes::GetMarkers(TimeRange const& range, AudioMarkerVector &out) const {
 	// Find first and last keyframes inside the range
-	auto a = lower_bound(markers.begin(), markers.end(), range.begin());
-	auto b = upper_bound(markers.begin(), markers.end(), range.end());
+	auto a = std::ranges::lower_bound(markers, range.begin());
+	auto b = std::ranges::upper_bound(markers, range.end());
 
 	// Place pointers to the markers in the output vector
 	for (; a != b; ++a)

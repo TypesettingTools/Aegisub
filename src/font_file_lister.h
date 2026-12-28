@@ -121,7 +121,7 @@ class FontCollector {
 		std::string facename;
 		int bold;
 		bool italic;
-		bool operator<(StyleInfo const& rgt) const;
+		auto operator<=>(StyleInfo const& rgt) const = default;
 	};
 
 	/// Data about where each style is used

@@ -322,9 +322,9 @@ public:
 
 	/// Add a color to the beginning of the recent list
 	void AddColor(agi::Color color) {
-		auto existing = find(colors.begin(), colors.end(), color);
+		auto existing = std::ranges::find(colors, color);
 		if (existing != colors.end())
-			rotate(colors.begin(), existing, existing + 1);
+			rotate(begin(colors), existing, existing + 1);
 		else {
 			colors.insert(colors.begin(), color);
 			colors.pop_back();

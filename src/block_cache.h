@@ -89,7 +89,7 @@ class DataBlockCache {
 			return;
 
 		auto& ba = mb.blocks;
-		size -= (ba.size() - std::count(ba.begin(), ba.end(), nullptr)) * factory.GetBlockSize();
+		size -= std::ranges::count_if(ba, [](auto&& block) { return block != nullptr; }) * factory.GetBlockSize();
 
 		ba.clear();
 		age.erase(mb.position);

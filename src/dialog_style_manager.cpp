@@ -804,11 +804,6 @@ void DialogStyleManager::UpdateButtons() {
 	CurrentSort->Enable(itemsCurr > 1);
 }
 
-struct cmp_name {
-	template<typename T>
-	bool operator()(T const& lft, T const& rgt) const { return lft->name < rgt->name; }
-};
-
 template<class Cont>
 static void do_move(Cont& styls, int type, int& first, int& last, bool storage) {
 	auto begin = styls.begin();
@@ -847,7 +842,7 @@ static void do_move(Cont& styls, int type, int& first, int& last, bool storage) 
 			if (res == wxNO) return;
 		}
 
-		sort(styls.begin(), styls.end(), cmp_name());
+		std::ranges::sort(styls, {}, &AssStyle::name);
 
 		first = 0;
 		last = 0;

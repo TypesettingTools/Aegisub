@@ -28,12 +28,9 @@
 #include "selection_controller.h"
 #include "utils.h"
 
+#include <algorithm>
 #include <libaegisub/ass/karaoke.h>
 #include <libaegisub/signal.h>
-
-#include <boost/range/algorithm/copy.hpp>
-#include <boost/range/adaptor/filtered.hpp>
-#include <boost/range/adaptor/sliced.hpp>
 #include <wx/intl.h>
 
 /// @class KaraokeMarker
@@ -324,7 +321,7 @@ void AudioTimingControllerKaraoke::ModifyStart(int delta) {
 
 bool AudioTimingControllerKaraoke::IsNearbyMarker(int ms, int sensitivity, bool) const {
 	TimeRange range(ms - sensitivity, ms + sensitivity);
-	return any_of(markers.begin(), markers.end(), [&](KaraokeMarker const& km) {
+	return std::ranges::any_of(markers, [&](KaraokeMarker const& km) {
 		return range.contains(km);
 	});
 }
@@ -341,7 +338,7 @@ static std::vector<Out *> copy_ptrs(In &vec, size_t start, size_t end) {
 std::vector<AudioMarker*> AudioTimingControllerKaraoke::OnLeftClick(int ms, bool ctrl_down, bool, int sensitivity, int) {
 	TimeRange range(ms - sensitivity, ms + sensitivity);
 
-	size_t syl = distance(markers.begin(), lower_bound(markers.begin(), markers.end(), ms));
+	size_t syl = distance(markers.begin(), std::ranges::lower_bound(markers, ms, {}, &KaraokeMarker::GetPosition));
 	if (syl < markers.size() && range.contains(markers[syl]))
 		return copy_ptrs<AudioMarker>(markers, syl, ctrl_down ? markers.size() : syl + 1);
 	if (syl > 0 && range.contains(markers[syl - 1]))
@@ -356,7 +353,7 @@ std::vector<AudioMarker*> AudioTimingControllerKaraoke::OnLeftClick(int ms, bool
 }
 
 std::vector<AudioMarker*> AudioTimingControllerKaraoke::OnRightClick(int ms, bool, int, int) {
-	cur_syl = distance(markers.begin(), lower_bound(markers.begin(), markers.end(), ms));
+	cur_syl = distance(markers.begin(), std::ranges::lower_bound(markers, ms, {}, &KaraokeMarker::GetPosition));
 
 	AnnounceUpdatedPrimaryRange();
 	AnnounceUpdatedStyleRanges();
@@ -411,7 +408,7 @@ void AudioTimingControllerKaraoke::OnMarkerDrag(std::vector<AudioMarker*> const&
 
 	if (m.size() > 1) {
 		int delta = m[0]->GetPosition() - old_position;
-		for (AudioMarker *marker : m | boost::adaptors::sliced(1, m.size()))
+		for (AudioMarker *marker : std::span(m).subspan(1))
 			MoveMarker(static_cast<KaraokeMarker *>(marker), marker->GetPosition() + delta);
 		syl = cur_syl;
 	}
@@ -420,7 +417,8 @@ void AudioTimingControllerKaraoke::OnMarkerDrag(std::vector<AudioMarker*> const&
 }
 
 void AudioTimingControllerKaraoke::GetLabels(TimeRange const& range, std::vector<AudioLabel> &out) const {
-	copy(labels | boost::adaptors::filtered([&](AudioLabel const& l) {
-		return range.overlaps(l.range);
-	}), back_inserter(out));
+	std::ranges::copy_if(
+		labels,
+		back_inserter(out),
+		[&](AudioLabel const& l) { return range.overlaps(l.range); });
 }

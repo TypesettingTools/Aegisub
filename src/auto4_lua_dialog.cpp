@@ -44,11 +44,10 @@
 #include <libaegisub/split.h>
 #include <libaegisub/string.h>
 
-#include <boost/algorithm/string/case_conv.hpp>
-#include <boost/range/adaptor/map.hpp>
-#include <boost/range/algorithm.hpp>
 #include <algorithm>
+#include <boost/algorithm/string/case_conv.hpp>
 #include <cfloat>
+#include <ranges>
 #include <unordered_map>
 
 #include <wx/button.h>
@@ -333,7 +332,7 @@ namespace Automation4 {
 #ifdef __WXMAC__
 				// Work around a wxOSX bug where combo boxes with the empty string as value still select some item
 				// https://github.com/wxWidgets/wxWidgets/issues/25011
-				if (value == "" && std::find(items.begin(), items.end(), value) == items.end()) {
+				if (value == "" && std::ranges::find(items, value) == items.end()) {
 					items.insert(items.begin(), value);
 				}
 #endif
@@ -446,8 +445,7 @@ namespace Automation4 {
 			lua_for_each(L, [&]{
 				int id = string_to_wx_id(check_string(L, -2));
 				std::string label = check_string(L, -1);
-				auto btn = boost::find_if(buttons,
-					[&](std::pair<int, std::string>& btn) { return btn.second == label; });
+				auto btn = std::ranges::find(buttons, label, &std::pair<int, std::string>::second);
 				if (btn == end(buttons))
 					error(L, "Invalid button for id %s", lua_tostring(L, -2));
 				btn->first = id;
@@ -511,7 +509,7 @@ namespace Automation4 {
 			return button;
 		};
 
-		if (boost::count(buttons | boost::adaptors::map_keys, -1) == 0) {
+		if (std::ranges::count(buttons, -1, &std::pair<int, std::string>::first) == 0) {
 			for (size_t i = 0; i < buttons.size(); ++i)
 				bs->AddButton(make_button(buttons[i].first, i, buttons[i].second));
 			bs->Realize();

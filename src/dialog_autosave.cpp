@@ -21,7 +21,6 @@
 
 #include <libaegisub/path.h>
 
-#include <boost/range/adaptor/map.hpp>
 #include <map>
 #include <string>
 #include <vector>
@@ -95,16 +94,14 @@ DialogAutosave::DialogAutosave(wxWindow *parent)
 	Populate(files_map, OPT_GET("Path/Auto/Backup")->GetString(), ".ORIGINAL.ass", _("%s [ORIGINAL BACKUP]"));
 	Populate(files_map, "?state/recovered", ".ass", _("%s [RECOVERED]"));
 
-	for (auto& file : files_map | boost::adaptors::map_values)
+	for (auto& [_, file] : files_map)
 		files.emplace_back(std::move(file));
 
 	for (auto& file : files) {
-		sort(begin(file.versions), end(file.versions),
-			[](Version const& a, Version const& b) { return a.date > b.date; });
+		std::ranges::sort(file.versions, std::greater{}, &Version::date);
 	}
 
-	sort(begin(files), end(files),
-		[](AutosaveFile const& a, AutosaveFile const& b) { return a.versions[0].date > b.versions[0].date; });
+	std::ranges::sort(files, std::greater{}, [](AutosaveFile const& a) { return a.versions[0].date; });
 
 	for (auto const& file : files)
 		file_list->Append(file.name);

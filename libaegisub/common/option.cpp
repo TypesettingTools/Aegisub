@@ -158,17 +158,6 @@ void put_array(json::Object &obj, const std::string &path, const char *element_k
 		static_cast<json::Object&>(array[i])[element_key] = (json::UnknownElement)value[i];
 	put_option(obj, path, std::move(array));
 }
-
-struct option_name_cmp {
-	bool operator()(std::unique_ptr<OptionValue> const& a, std::unique_ptr<OptionValue> const& b) const {
-		return a->GetName() < b->GetName();
-	}
-
-	bool operator()(std::unique_ptr<OptionValue> const& a, std::string_view b) const {
-		return a->GetName() < b;
-	}
-};
-
 }
 
 namespace agi {
@@ -215,7 +204,7 @@ void Options::LoadConfig(std::istream& stream, bool ignore_errors) {
 	auto new_values = config_visitor.Values();
 	if (new_values.empty()) return;
 
-	sort(begin(new_values), end(new_values), option_name_cmp());
+	std::ranges::sort(new_values, {}, &OptionValue::GetName);
 
 	if (values.empty()) {
 		values = std::move(new_values);
@@ -250,7 +239,7 @@ void Options::LoadConfig(std::istream& stream, bool ignore_errors) {
 }
 
 OptionValue *Options::Get(std::string_view name) {
-	auto index = lower_bound(begin(values), end(values), name, option_name_cmp());
+	auto index = std::ranges::lower_bound(values, name, {}, &OptionValue::GetName);
 	if (index != end(values) && (*index)->GetName() == name)
 		return index->get();
 

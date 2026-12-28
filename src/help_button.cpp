@@ -32,14 +32,16 @@
 #include "format.h"
 
 #include <libaegisub/exception.h>
+#include <libaegisub/string.h>
 
 #include <algorithm>
+#include <string_view>
 
-static const char *pages[][2] = {
+static std::string_view pages[][2] = {
 	{"Attachment Manager", "Attachment_Manager"},
 	{"Automation Manager", "Automation/Manager"},
 	{"Colour Picker", "Colour_Picker"},
-	{"Dummy Video", "Video#dummy-video"},
+	{"Dummy Video", "Video/dummy-video"},
 	{"Export", "Exporting"},
 	{"Fonts Collector", "Fonts_Collector"},
 	{"Kanji Timer", "Kanji_Timer"},
@@ -61,11 +63,10 @@ static const char *pages[][2] = {
 };
 
 namespace {
-	const char *url(const char *page) {
-		auto it = std::lower_bound(std::begin(pages), std::end(pages), page, [](const char *pair[], const char *page) {
-			return strcmp(pair[0], page) < 0;
-		});
-		return it == std::end(pages) ? nullptr : (*it)[1];
+	std::string_view url(std::string_view page) {
+		auto it = std::ranges::lower_bound(pages, std::string_view(page), {},
+			[](auto const& pair) { return std::string_view(pair[0]); });
+		return it == std::end(pages) || (*it)[0] != page ? "" : (*it)[1];
 	}
 }
 
@@ -73,15 +74,11 @@ HelpButton::HelpButton(wxWindow *parent, const char *page, wxPoint position, wxS
 : wxButton(parent, wxID_HELP, "", position, size)
 {
 	Bind(wxEVT_BUTTON, [=](wxCommandEvent&) { OpenPage(page); });
-	if (!url(page))
-		throw agi::InternalError("Invalid help page");
+	if (url(page).empty())
+		throw agi::InternalError(agi::Str("Invalid help page: ", page));
 }
 
 void HelpButton::OpenPage(const char *pageID) {
 	auto page = url(pageID);
-	auto sep = strchr(page, '#');
-	if (sep)
-		wxLaunchDefaultBrowser(fmt_wx("http://docs.aegisub.org/3.5/%.*s/%s", sep - page, page, sep));
-	else
-		wxLaunchDefaultBrowser(fmt_wx("http://docs.aegisub.org/3.5/%s/", page));
+	wxLaunchDefaultBrowser(fmt_wx("http://docs.aegisub.org/3.5/%s/", page));
 }

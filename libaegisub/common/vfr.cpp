@@ -26,7 +26,6 @@
 
 #include <algorithm>
 #include <boost/interprocess/streams/bufferstream.hpp>
-#include <boost/range/algorithm.hpp>
 #include <cmath>
 #include <functional>
 #include <iterator>
@@ -57,7 +56,7 @@ void append_v1_timecode(std::vector<int>& timecodes, double time) {
 void validate_timecodes(std::vector<int> const& timecodes) {
 	if (timecodes.size() <= 1)
 		throw InvalidFramerate("Must have at least two timecodes to do anything useful");
-	if (!is_sorted(timecodes.begin(), timecodes.end()))
+	if (!std::ranges::is_sorted(timecodes))
 		throw InvalidFramerate("Timecodes are out of order");
 	if (timecodes.front() == timecodes.back())
 		throw InvalidFramerate("Timecodes are all identical");
@@ -67,7 +66,7 @@ void validate_timecodes(std::vector<int> const& timecodes) {
 /// @param timecodes List of timecodes to normalize
 void normalize_timecodes(std::vector<int> &timecodes) {
 	if (int front = timecodes.front())
-		boost::for_each(timecodes, [=](int &tc) { tc -= front; });
+		std::ranges::for_each(timecodes, [=](int &tc) { tc -= front; });
 }
 
 // A "start,end,fps" line in a v1 timecode file
@@ -75,7 +74,9 @@ struct TimecodeRange {
 	int start;
 	int end;
 	double fps;
+
 	auto operator<=>(TimecodeRange const& cmp) const { return start <=> cmp.start; }
+	auto operator==(TimecodeRange const& cmp) const { return start == cmp.start; }
 };
 
 /// @brief Parse a single line of a v1 timecode file
@@ -129,7 +130,7 @@ int64_t v1_parse(line_iterator<std::string> file, std::string line, std::vector<
 			ranges.push_back(range);
 	}
 
-	std::sort(begin(ranges), end(ranges));
+	std::ranges::sort(ranges);
 
 	if (!ranges.empty())
 		timecodes.reserve(ranges.back().end + 2);
@@ -228,7 +229,7 @@ void Framerate::Save(agi::fs::path const& filename, int length) const {
 	auto &out = file.Get();
 
 	out << "# timecode format v2\n";
-	boost::copy(timecodes, std::ostream_iterator<int>(out, "\n"));
+	std::ranges::copy(timecodes, std::ostream_iterator<int>(out, "\n"));
 	for (int written = (int)timecodes.size(); written < length; ++written)
 		out << TimeAtFrame(written) << std::endl;
 }

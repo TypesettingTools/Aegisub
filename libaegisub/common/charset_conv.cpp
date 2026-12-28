@@ -18,7 +18,6 @@
 #include "charset_6937.h"
 
 #include <boost/algorithm/string/predicate.hpp>
-#include <boost/range/algorithm.hpp>
 #include <cassert>
 #include <cerrno>
 #include <cstdint>
@@ -45,26 +44,18 @@ namespace {
 
 /// @brief Map a user-friendly encoding name to the real encoding name
 	const char *get_real_encoding_name(const char *name) {
-		struct pair { const char *pretty; const char *real; };
+		struct pair { std::string_view pretty; const char *real; };
 		static pair pretty_names[] = {
 #			define ADD(pretty, real) pair{pretty, real},
 #			include <libaegisub/charsets.def>
 #			undef ADD
 		};
 
-		static bool init = false;
-		if (!init) {
-			init = true;
-			boost::sort(pretty_names, [](pair a, pair b) {
-				return strcmp(a.pretty, b.pretty) < 0;
-			});
-		}
+		[[maybe_unused]] static const bool init = (std::ranges::sort(pretty_names, {}, &pair::pretty), true);
 
-		auto enc = boost::lower_bound(pretty_names, name, [](pair a, const char *b) {
-			return strcmp(a.pretty, b) < 0;
-		});
+		auto enc = std::ranges::lower_bound(pretty_names, name, {}, &pair::pretty);
 
-		if (enc != std::end(pretty_names) && strcmp(enc->pretty, name) == 0)
+		if (enc != std::end(pretty_names) && enc->pretty == name)
 			return enc->real;
 		return name;
 	}

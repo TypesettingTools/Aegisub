@@ -325,7 +325,7 @@ namespace Automation4 {
 						get_string_or_default(L, -2),
 						get_string_or_default(L, -1)));
 				});
-				std::sort(begin(new_ids), end(new_ids));
+				std::ranges::sort(new_ids);
 				dia->ExtradataIds = std::move(new_ids);
 			}
 			else if (type != LUA_TNIL) {
@@ -518,7 +518,7 @@ namespace Automation4 {
 			}
 		}
 
-		sort(ids.begin(), ids.end());
+		std::ranges::sort(ids);
 
 		size_t id_idx = 0, out = 0;
 		for (size_t i = 0; i < lines.size(); ++i) {

@@ -171,7 +171,7 @@ public:
 		std::vector<HotkeyModelCombo *> old_visible;
 		for (auto item : visible_items)
 			old_visible.push_back(static_cast<HotkeyModelCombo*>(item.GetID()));
-		sort(begin(old_visible), end(old_visible));
+		std::ranges::sort(old_visible);
 
 		visible_items.clear();
 
@@ -179,7 +179,7 @@ public:
 		wxDataViewItemArray removed;
 
 		for (auto& combo : children) {
-			bool was_visible = binary_search(begin(old_visible), end(old_visible), &combo);
+			bool was_visible = std::ranges::binary_search(old_visible, &combo);
 			bool is_visible = combo.IsVisible(new_filter);
 
 			if (is_visible)

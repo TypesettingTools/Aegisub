@@ -45,7 +45,7 @@
 #include <wx/intl.h>
 
 AssStyle::AssStyle() {
-	std::fill(Margin.begin(), Margin.end(), 10);
+	std::ranges::fill(Margin, 10);
 
 	UpdateData();
 }
@@ -175,8 +175,8 @@ AssStyle::AssStyle(std::string_view str, int version) {
 }
 
 void AssStyle::UpdateData() {
-	replace(name.begin(), name.end(), ',', ';');
-	replace(font.begin(), font.end(), ',', ';');
+	std::ranges::replace(name, ',', ';');
+	std::ranges::replace(font, ',', ';');
 
 	data = agi::format("Style: %s,%s,%g,%s,%s,%s,%s,%d,%d,%d,%d,%g,%g,%g,%g,%d,%g,%g,%i,%i,%i,%i,%i",
 		name, font, fontsize,

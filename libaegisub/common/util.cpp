@@ -22,7 +22,6 @@
 #include <boost/locale/boundary.hpp>
 #include <boost/locale/conversion.hpp>
 #include <boost/locale/util.hpp>
-#include <boost/range/distance.hpp>
 #include <ctime>
 #include <sstream>
 #include <thread>

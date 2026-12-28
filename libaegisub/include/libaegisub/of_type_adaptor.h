@@ -16,15 +16,10 @@
 
 #pragma once
 
-#include <boost/range/adaptor/filtered.hpp>
-#include <boost/range/adaptor/transformed.hpp>
+#include <ranges>
 
 namespace agi {
 	namespace of_type_detail {
-		using namespace boost::adaptors;
-
-		/// Tag type returned from of_type<T>() to select the operator| overload
-		template<class T> struct of_type_tag {};
 
 		/// Take the address of a value and dynamic_cast it to Type*
 		template<class Type>
@@ -52,28 +47,8 @@ namespace agi {
 		inline bool not_null(Type *ptr) {
 			return !!ptr;
 		}
-
-		// Defined here for ADL reasons, since we don't want the tag type in
-		// the top-level agi namespace (and it lets us get away with the using
-		// namespace above)
-		template<class Rng, class Type>
-		inline auto operator|(Rng& r, of_type_tag<Type>)
-			-> decltype(r | transformed(cast_to<Type>()) | filtered(not_null<Type>))
-		{
-			return r | transformed(cast_to<Type>()) | filtered(not_null<Type>);
-		}
-
-		// const overload of the above
-		template<class Rng, class Type>
-		inline auto operator|(Rng const& r, of_type_tag<Type>)
-			-> decltype(r | transformed(cast_to<const Type>()) | filtered(not_null<const Type>))
-		{
-			return r | transformed(cast_to<const Type>()) | filtered(not_null<const Type>);
-		}
 	}
 
 	template<class T>
-	inline of_type_detail::of_type_tag<T> of_type() {
-		return of_type_detail::of_type_tag<T>();
-	}
+	constexpr auto of_type = std::views::transform(of_type_detail::cast_to<T>()) | std::views::filter(of_type_detail::not_null<T>);
 }

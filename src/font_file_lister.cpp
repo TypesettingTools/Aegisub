@@ -21,6 +21,7 @@
 #include "ass_style.h"
 #include "compat.h"
 #include "format.h"
+#include "libaegisub/util.h"
 
 #include <libaegisub/format_flyweight.h>
 #include <libaegisub/format_path.h>
@@ -137,8 +138,7 @@ void FontCollector::ProcessDialogueLine(const AssDialogue *line, int index) {
 				chars.push_back(c);
 			}
 
-			sort(begin(chars), end(chars));
-			chars.erase(unique(chars.begin(), chars.end()), chars.end());
+			agi::util::sort_dedup(chars);
 			break;
 		}
 		case AssBlockType::DRAWING:
@@ -167,7 +167,7 @@ void FontCollector::ProcessChunk(std::pair<StyleInfo, UsageData> const& style) {
 	else {
 		for (auto& elem : res.paths) {
 			elem.make_preferred();
-			if (std::find(begin(results), end(results), elem) == end(results)) {
+			if (std::ranges::find(results, elem) == end(results)) {
 				status_callback(fmt_tl("Found '%s' at '%s'\n", style.first.facename, elem), 0);
 				results.push_back(elem);
 			}
@@ -246,8 +246,4 @@ std::vector<agi::fs::path> FontCollector::GetFontPaths(const AssFile *file) {
 			missing_glyphs), 2);
 
 	return paths;
-}
-
-bool FontCollector::StyleInfo::operator<(StyleInfo const& rgt) const {
-	return std::tie(facename, bold, italic) < std::tie(rgt.facename, rgt.bold, rgt.italic);
 }
