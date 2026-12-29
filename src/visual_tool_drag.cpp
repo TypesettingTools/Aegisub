@@ -90,7 +90,7 @@ void VisualToolDrag::OnSubTool(wxCommandEvent &) {
 			p1 = GetLinePosition(line);
 			// Round the start and end times to exact frames
 			int start = vc->TimeAtFrame(vc->FrameAtTime(line->Start, agi::vfr::START)) - line->Start;
-			int end = vc->TimeAtFrame(vc->FrameAtTime(line->Start, agi::vfr::END)) - line->Start;
+			int end = vc->TimeAtFrame(vc->FrameAtTime(line->End, agi::vfr::END)) - line->Start;
 			SetOverride(line, "\\move", agi::format("(%s,%s,%d,%d)", p1.Str(), p1.Str(), start, end));
 		}
 	}
