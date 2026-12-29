@@ -115,7 +115,8 @@ class SubsEditBox final : public wxPanel {
 	void CommitTimes(TimeField field);
 	/// @brief Commits the current edit box contents
 	/// @param desc Undo description to use
-	void CommitText(wxString const& desc);
+	/// @param undo Is this due to the edit control undoing a change?
+	void CommitText(wxString const& desc, bool undo);
 	void Commit(wxString const& desc, int type, bool amend, AssDialogue *line);
 
 	/// Last commit ID for undo coalescing
@@ -134,6 +135,11 @@ class SubsEditBox final : public wxPanel {
 	/// avoid negative durations, so that they can be restored if future changes
 	/// eliminate the negative durations
 	boost::container::map<AssDialogue *, std::pair<agi::Time, agi::Time>> initial_times;
+
+	/// The text of the selected lines before the current edit, so that they can
+	/// be restored if it's undone by the edit control itself, as happens when
+	/// canceling IME composition
+	boost::container::map<AssDialogue *, boost::flyweight<std::string>> initial_texts;
 
 	// Constructor helpers
 	wxTextCtrl *MakeMarginCtrl(wxString const& tooltip, int margin, wxString const& commit_msg);

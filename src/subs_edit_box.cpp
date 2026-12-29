@@ -319,6 +319,7 @@ void SubsEditBox::OnCommit(int type) {
 	wxEventBlocker blocker(this);
 
 	initial_times.clear();
+	initial_texts.clear();
 
 	if (type == AssFile::COMMIT_NEW || type & AssFile::COMMIT_STYLES) {
 		wxString style = style_box->GetValue();
@@ -413,6 +414,7 @@ void SubsEditBox::OnActiveLineChanged(AssDialogue *new_line) {
 
 void SubsEditBox::OnSelectedSetChanged() {
 	initial_times.clear();
+	initial_texts.clear();
 }
 
 void SubsEditBox::OnLineInitialTextChanged(std::string const& new_text) {
@@ -440,9 +442,13 @@ void SubsEditBox::OnKeyDown(wxKeyEvent &event) {
 
 void SubsEditBox::OnChange(wxStyledTextEvent &event) {
 	if (line && edit_ctrl->GetTextRaw().data() != line->Text.get()) {
-		if (event.GetModificationType() & wxSTC_STARTACTION)
+		if (event.GetModificationType() & wxSTC_STARTACTION) {
 			commit_id = -1;
-		CommitText(_("modify text"));
+			initial_texts.clear();
+			for (AssDialogue *d : c->selectionController->GetSelectedSet())
+				initial_texts.emplace(d, d->Text);
+		}
+		CommitText(_("modify text"), event.GetModificationType() & wxSTC_PERFORMED_UNDO);
 		UpdateCharacterCount(line->Text);
 	}
 }
@@ -475,9 +481,12 @@ void SubsEditBox::SetSelectedRows(T AssDialogueBase::*field, wxString const& val
 	SetSelectedRows([&](AssDialogue *d) { d->*field = conv_value; }, desc, type, amend);
 }
 
-void SubsEditBox::CommitText(wxString const& desc) {
+void SubsEditBox::CommitText(wxString const& desc, bool undo) {
 	auto data = edit_ctrl->GetTextRaw();
-	SetSelectedRows(&AssDialogue::Text, boost::flyweight<std::string>(data.data(), data.length()), desc, AssFile::COMMIT_DIAG_TEXT, true);
+	boost::flyweight<std::string> text(data.data(), data.length());
+	auto initial = initial_texts.find(line);
+	bool restore = undo && initial != initial_texts.end() && initial->second == text;
+	SetSelectedRows([&](AssDialogue *d) { d->Text = restore ? initial_texts.at(d) : text; }, desc, AssFile::COMMIT_DIAG_TEXT, true);
 }
 
 void SubsEditBox::CommitTimes(TimeField field) {
