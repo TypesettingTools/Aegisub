@@ -45,11 +45,28 @@ class SubtitlesProvider {
 	std::vector<char> buffer;
 	virtual void LoadSubtitles(const char *data, size_t len)=0;
 
+protected:
+	/// The most recently loaded script, as passed to LoadSubtitles
+	std::vector<char> const& Script() const { return buffer; }
+
 public:
 	virtual ~SubtitlesProvider() = default;
 	void LoadSubtitles(AssFile *subs, int time = -1);
 	virtual void DrawSubtitles(VideoFrame &dst, double time)=0;
 	virtual void Reinitialize() { }
+	/// Called when a different file is opened (or the file is closed), so
+	/// that errors which are only reported once per file are reported again
+	virtual void ResetReportedErrors() { }
+	/// Wait until the provider is ready to draw, showing progress if needed.
+	/// Must be called on the main thread. Drawing on other threads throws
+	/// agi::UserCancelException if the provider isn't ready, as they can't
+	/// show progress. Throws agi::UserCancelException if the user cancels.
+	virtual void WaitUntilReady() { }
+	/// Whether frames passed to DrawSubtitles have to be in shared memory,
+	/// which is the case if another process draws on them. That process can
+	/// write to them at any time once they've been drawn on, so their pixels
+	/// have to be treated as untrusted.
+	virtual bool NeedsSharedFrames() const { return false; }
 };
 
 namespace agi { class BackgroundRunner; }

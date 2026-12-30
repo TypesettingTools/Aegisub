@@ -312,7 +312,7 @@ void AvisynthVideoProvider::GetFrame(int n, VideoFrame &out) {
 
 	auto frame = RGB32Video->GetFrame(n, avs.GetEnv());
 	auto ptr = frame->GetReadPtr();
-	out.data.assign(ptr, ptr + frame->GetPitch() * frame->GetHeight());
+	out.data.Assign(ptr, size_t(frame->GetPitch()) * frame->GetHeight());
 	out.flipped = true;
 	out.height = frame->GetHeight();
 	out.width = frame->GetRowSize() / 4;

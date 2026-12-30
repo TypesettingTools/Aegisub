@@ -38,6 +38,7 @@
 #include "dialog_progress.h"
 #include "subs_preview.h"
 #include "include/aegisub/subtitles_provider.h"
+#include "shared_memory.h"
 #include "video_frame.h"
 #include "video_provider_dummy.h"
 
@@ -103,8 +104,11 @@ void SubtitlesPreview::SetColour(agi::Color col) {
 void SubtitlesPreview::UpdateBitmap() {
 	if (!vid) return;
 
-	VideoFrame frame;
-	vid->GetFrame(0, frame);
+	VideoFrame frame(provider && provider->NeedsSharedFrames());
+	try {
+		vid->GetFrame(0, frame);
+	}
+	catch (SharedMemoryError const&) { return; }
 
 	if (provider) {
 		try {

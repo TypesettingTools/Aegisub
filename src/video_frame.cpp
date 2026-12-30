@@ -16,7 +16,10 @@
 
 #include "video_frame.h"
 
+#include "shared_memory.h"
+
 #include <boost/gil.hpp>
+#include <cstring>
 #include <wx/image.h>
 
 namespace {
@@ -31,6 +34,46 @@ namespace {
 				get_color(src, blue_t()));
 		}
 	};
+}
+
+void FrameBuffer::Allocate(size_t new_size) {
+	if (new_size <= size()) return;
+
+	// Free the old memory first, as frames can be large
+	if (use_shared) {
+		shared.reset();
+		shared = std::make_shared<SharedMemory>(new_size);
+	}
+	else {
+		heap = std::vector<unsigned char>();
+		heap.resize(new_size);
+	}
+}
+
+void FrameBuffer::Assign(const unsigned char *src, size_t size) {
+	Allocate(size);
+	if (size)
+		memcpy(data(), src, size);
+}
+
+unsigned char *FrameBuffer::data() {
+	return shared ? shared->Data() : heap.data();
+}
+
+const unsigned char *FrameBuffer::data() const {
+	return shared ? shared->Data() : heap.data();
+}
+
+size_t FrameBuffer::size() const {
+	return shared ? shared->Size() : heap.size();
+}
+
+void VideoFrame::CopyFrom(VideoFrame const& other) {
+	data.Assign(other.data.data(), size_t(other.pitch) * other.height);
+	width = other.width;
+	height = other.height;
+	pitch = other.pitch;
+	flipped = other.flipped;
 }
 
 wxImage GetImage(VideoFrame const& frame) {

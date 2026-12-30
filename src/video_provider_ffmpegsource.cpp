@@ -42,6 +42,7 @@
 
 #include <libaegisub/fs.h>
 
+#include <cstring>
 #include <string_view>
 
 using agi::ycbcr_matrix;
@@ -287,56 +288,59 @@ void FFmpegSourceVideoProvider::GetFrame(int n, VideoFrame &out) {
 	if (!frame)
 		throw VideoDecodeError(std::string("Failed to retrieve frame: ") +  ErrInfo.Buffer);
 
-	out.data.assign(frame->Data[0], frame->Data[0] + frame->Linesize[0] * Height);
+	// The first pixel of the output within FFMS2's frame, and the distances to
+	// the pixels to the right of it and below it
+	const unsigned char *src = frame->Data[0];
+	ptrdiff_t step_x = 4;
+	ptrdiff_t step_y = frame->Linesize[0];
+
 	out.flipped = false;
 	out.width = Width;
 	out.height = Height;
-	out.pitch = frame->Linesize[0];
 
-	// Handle flip
-	if (VideoInfo->Flip > 0)
-		for (int x = 0; x < Height; ++x)
-			for (int y = 0; y < Width / 2; ++y)
-				for (int ch = 0; ch < 4; ++ch)
-					std::swap(out.data[frame->Linesize[0] * x + 4 * y + ch], out.data[frame->Linesize[0] * x + 4 * (Width - 1 - y) + ch]);
-
-	else if (VideoInfo->Flip < 0)
-		for (int x = 0; x < Height / 2; ++x)
-			for (int y = 0; y < Width; ++y)
-				for (int ch = 0; ch < 4; ++ch)
-					std::swap(out.data[frame->Linesize[0] * x + 4 * y + ch], out.data[frame->Linesize[0] * (Height - 1 - x) + 4 * y + ch]);
-
-	// Handle rotation
-	if (VideoInfo->Rotation % 360 == 180 || VideoInfo->Rotation % 360 == -180) {
-		std::vector<unsigned char> data(std::move(out.data));
-		out.data.resize(Width * Height * 4);
-		for (int x = 0; x < Height; ++x)
-			for (int y = 0; y < Width; ++y)
-				for (int ch = 0; ch < 4; ++ch)
-					out.data[4 * (Width * x + y) + ch] = data[frame->Linesize[0] * (Height - 1 - x) + 4 * (Width - 1 - y) + ch];
-		out.pitch = 4 * Width;
+	// The flip applies before the rotation
+	if (VideoInfo->Flip > 0) {
+		src += step_x * (Width - 1);
+		step_x = -step_x;
 	}
-	else if (VideoInfo->Rotation % 180 == 90 || VideoInfo->Rotation % 360 == -270) {
-		std::vector<unsigned char> data(std::move(out.data));
-		out.data.resize(Width * Height * 4);
-		for (int x = 0; x < Width; ++x)
-			for (int y = 0; y < Height; ++y)
-				for (int ch = 0; ch < 4; ++ch)
-					out.data[4 * (Height * x + y) + ch] = data[frame->Linesize[0] * y + 4 * (Width - 1 - x) + ch];
-		out.width = Height;
-		out.height = Width;
-		out.pitch = 4 * Height;
+	else if (VideoInfo->Flip < 0) {
+		src += step_y * (Height - 1);
+		step_y = -step_y;
 	}
-	else if (VideoInfo->Rotation % 180 == 270 || VideoInfo->Rotation % 360 == -90) {
-		std::vector<unsigned char> data(std::move(out.data));
-		out.data.resize(Width * Height * 4);
-		for (int x = 0; x < Width; ++x)
-			for (int y = 0; y < Height; ++y)
-				for (int ch = 0; ch < 4; ++ch)
-					out.data[4 * (Height * x + y) + ch] = data[frame->Linesize[0] * (Height - 1 - y) + 4 * x + ch];
-		out.width = Height;
-		out.height = Width;
-		out.pitch = 4 * Height;
+
+	// Rotation is clockwise
+	switch ((VideoInfo->Rotation % 360 + 360) % 360) {
+		case 90:
+			src += step_y * (Height - 1);
+			std::swap(step_x, step_y);
+			step_x = -step_x;
+			std::swap(out.width, out.height);
+			break;
+		case 180:
+			src += step_x * (Width - 1) + step_y * (Height - 1);
+			step_x = -step_x;
+			step_y = -step_y;
+			break;
+		case 270:
+			src += step_x * (Width - 1);
+			std::swap(step_x, step_y);
+			step_y = -step_y;
+			std::swap(out.width, out.height);
+			break;
+	}
+
+	if (step_x == 4 && step_y == frame->Linesize[0]) {
+		out.pitch = frame->Linesize[0];
+		out.data.Assign(src, size_t(out.pitch) * out.height);
+		return;
+	}
+
+	out.pitch = out.width * 4;
+	out.data.Allocate(size_t(out.pitch) * out.height);
+	unsigned char *dst = out.data.data();
+	for (int y = 0; y < out.height; ++y) {
+		for (int x = 0; x < out.width; ++x, dst += 4)
+			memcpy(dst, src + y * step_y + x * step_x, 4);
 	}
 }
 }

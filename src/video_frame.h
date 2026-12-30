@@ -16,17 +16,58 @@
 
 #pragma once
 
-#include <stddef.h>
+#include <cstddef>
+#include <memory>
 #include <vector>
 
+class SharedMemory;
 class wxImage;
 
+/// The memory for a frame's pixels. Whether it can be shared with other
+/// processes is decided when it's created. Frames which subtitles are drawn
+/// on may have to be (see SubtitlesProvider::NeedsSharedFrames), so that
+/// sandboxed renderers can draw on them without copying them.
+///
+/// It can be moved but not copied, so that frames are never copied by accident.
+class FrameBuffer {
+	bool use_shared;
+	/// Only one of these is used, depending on use_shared
+	std::vector<unsigned char> heap;
+	std::shared_ptr<SharedMemory> shared;
+
+public:
+	explicit FrameBuffer(bool use_shared = false) : use_shared(use_shared) { }
+	FrameBuffer(FrameBuffer&&) noexcept = default;
+	FrameBuffer& operator=(FrameBuffer&&) noexcept = default;
+
+	/// Make room for at least size bytes. The contents aren't kept if that
+	/// needs a new allocation. Throws SharedMemoryError if it fails to
+	/// allocate shared memory.
+	void Allocate(size_t size);
+	/// Replace the contents with a copy of size bytes from src
+	void Assign(const unsigned char *src, size_t size);
+
+	unsigned char *data();
+	const unsigned char *data() const;
+	/// Number of bytes allocated, which may be more than the frame needs
+	size_t size() const;
+
+	/// The shared memory which the pixels are in, or null if they aren't in any
+	std::shared_ptr<SharedMemory> const& Shared() const { return shared; }
+};
+
 struct VideoFrame {
-	std::vector<unsigned char> data;
-	int width;
-	int height;
-	int pitch;
-	bool flipped;
+	FrameBuffer data;
+	int width = 0;
+	int height = 0;
+	int pitch = 0;
+	bool flipped = false;
+
+	/// @param shared Whether to use memory which can be shared with other processes
+	explicit VideoFrame(bool shared = false) : data(shared) { }
+
+	/// Copy another frame's pixels into this frame's own memory
+	void CopyFrom(VideoFrame const& other);
 };
 
 wxImage GetImage(VideoFrame const& frame);
