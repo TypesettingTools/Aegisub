@@ -37,6 +37,7 @@
 #include "project.h"
 #include "subs_edit_ctrl.h"
 #include "selection_controller.h"
+#include "utils.h"
 #include "video_controller.h"
 
 #include <boost/algorithm/string/predicate.hpp>
@@ -83,7 +84,9 @@ DialogTranslation::DialogTranslation(agi::Context *c)
 		original_text = new wxStyledTextCtrl(original_box->GetStaticBox(), -1, wxDefaultPosition, wxSize(320, 80));
 		original_text->SetWrapMode(wxSTC_WRAP_WORD);
 		original_text->SetMarginWidth(1, 0);
-		original_text->StyleSetForeground(1, wxColour(10, 60, 200));
+		SetOriginalStyles();
+		font_face_connection = OPT_SUB("Subtitle/Edit Box/Font Face", &DialogTranslation::SetOriginalStyles, this);
+		font_size_connection = OPT_SUB("Subtitle/Edit Box/Font Size", &DialogTranslation::SetOriginalStyles, this);
 		original_text->SetReadOnly(true);
 		original_box->Add(original_text, 1, wxEXPAND, 0);
 
@@ -233,6 +236,18 @@ bool DialogTranslation::PrevBlock() {
 
 	UpdateDisplay();
 	return true;
+}
+
+void DialogTranslation::SetOriginalStyles() {
+	wxFont font = *wxNORMAL_FONT;
+	font.SetEncoding(wxFONTENCODING_DEFAULT);
+	wxString fontname = FontFace("Subtitle/Edit Box");
+	if (!fontname.empty()) font.SetFaceName(fontname);
+	font.SetPointSize(OPT_GET("Subtitle/Edit Box/Font Size")->GetInt());
+
+	original_text->StyleSetFont(wxSTC_STYLE_DEFAULT, font);
+	original_text->StyleClearAll();
+	original_text->StyleSetForeground(1, wxColour(10, 60, 200));
 }
 
 void DialogTranslation::UpdateDisplay() {

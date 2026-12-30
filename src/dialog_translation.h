@@ -38,6 +38,8 @@ class DialogTranslation final : public wxDialog {
 
 	agi::signal::Connection file_change_connection;
 	agi::signal::Connection active_line_connection;
+	agi::signal::Connection font_face_connection;
+	agi::signal::Connection font_size_connection;
 
 	/// The active line
 	AssDialogue *active_line;
@@ -64,6 +66,7 @@ class DialogTranslation final : public wxDialog {
 	void OnKeyDown(wxKeyEvent &evt);
 	void OnExternalCommit(int commit_type);
 
+	void SetOriginalStyles();
 	void UpdateDisplay();
 
 	void OnActiveLineChanged(AssDialogue *new_line);
