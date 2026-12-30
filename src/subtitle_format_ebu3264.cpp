@@ -603,6 +603,10 @@ namespace
 	{
 		EbuExportSettings s("Subtitle Format/EBU STL");
 
+		// CLI mode uses the options from the last export
+		if (!config::hasGui)
+			return s;
+
 		// Disable the busy cursor set by the exporter while the dialog is visible
 		wxEndBusyCursor();
 		int res = ShowEbuExportConfigurationDialog(parent, s);

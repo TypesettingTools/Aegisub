@@ -64,7 +64,8 @@ bool TXTSubtitleFormat::CanWriteFile(agi::fs::path const& filename) const {
 }
 
 void TXTSubtitleFormat::ReadFile(AssFile *target, agi::fs::path const& filename, agi::vfr::Framerate const&, const char *encoding) const {
-	if (!ShowPlainTextImportDialog()) return;
+	// CLI mode uses the options from the last import
+	if (config::hasGui && !ShowPlainTextImportDialog()) return;
 
 	TextFileReader file(filename, encoding, false);
 
