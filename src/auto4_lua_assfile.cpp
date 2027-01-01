@@ -478,7 +478,7 @@ namespace Automation4 {
 			}
 			else {
 				// delete
-				lua_remove(L, 1);
+				lua_pop(L, 1);
 				lua_remove(L, 1);
 				ObjectDelete(L);
 			}
@@ -510,15 +510,15 @@ namespace Automation4 {
 		}
 		else {
 			ids.reserve(itemcount);
-			while (itemcount > 0) {
-				size_t n = check_uint(L, -1);
-				argcheck(L, n > 0 && n <= lines.size(), itemcount, "Out of range line index");
+			for (int i = 1; i <= itemcount; ++i) {
+				size_t n = check_uint(L, i);
+				argcheck(L, n > 0 && n <= lines.size(), i, "Out of range line index");
 				ids.push_back(n - 1);
-				--itemcount;
 			}
 		}
 
 		sort(ids.begin(), ids.end());
+		ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
 
 		size_t id_idx = 0, out = 0;
 		for (size_t i = 0; i < lines.size(); ++i) {
