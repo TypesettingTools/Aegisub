@@ -67,6 +67,34 @@ TEST(lagi_character_count, ignore_blocks_unclosed) {
 	EXPECT_EQ(6, agi::CharacterCount("{hello", agi::IGNORE_BLOCKS));
 }
 
+TEST(lagi_character_count, ignore_blocks_line_breaks) {
+	EXPECT_EQ(10, agi::CharacterCount("hello\\Nworld", agi::IGNORE_BLOCKS));
+	EXPECT_EQ(10, agi::CharacterCount("hello\\nworld", agi::IGNORE_BLOCKS));
+	EXPECT_EQ(11, agi::CharacterCount("hello\\hworld", agi::IGNORE_BLOCKS));
+
+	EXPECT_EQ(10, agi::CharacterCount("hello\\Nworld", agi::IGNORE_BLOCKS | agi::IGNORE_PUNCTUATION));
+	EXPECT_EQ(10, agi::CharacterCount("hello\\nworld", agi::IGNORE_BLOCKS | agi::IGNORE_PUNCTUATION));
+	EXPECT_EQ(11, agi::CharacterCount("hello\\hworld", agi::IGNORE_BLOCKS | agi::IGNORE_PUNCTUATION));
+
+	EXPECT_EQ(10, agi::CharacterCount("hello\\Nworld", agi::IGNORE_BLOCKS | agi::IGNORE_WHITESPACE));
+	EXPECT_EQ(10, agi::CharacterCount("hello\\nworld", agi::IGNORE_BLOCKS | agi::IGNORE_WHITESPACE));
+	EXPECT_EQ(10, agi::CharacterCount("hello\\hworld", agi::IGNORE_BLOCKS | agi::IGNORE_WHITESPACE));
+
+	EXPECT_EQ(10, agi::CharacterCount("hello\\Nworld", agi::IGNORE_BLOCKS | agi::IGNORE_WHITESPACE | agi::IGNORE_PUNCTUATION));
+	EXPECT_EQ(10, agi::CharacterCount("hello\\nworld", agi::IGNORE_BLOCKS | agi::IGNORE_WHITESPACE | agi::IGNORE_PUNCTUATION));
+	EXPECT_EQ(10, agi::CharacterCount("hello\\hworld", agi::IGNORE_BLOCKS | agi::IGNORE_WHITESPACE | agi::IGNORE_PUNCTUATION));
+
+	EXPECT_EQ(0, agi::CharacterCount("\\n", agi::IGNORE_BLOCKS));
+	EXPECT_EQ(0, agi::CharacterCount("\\n", agi::IGNORE_BLOCKS | agi::IGNORE_PUNCTUATION));
+	EXPECT_EQ(0, agi::CharacterCount("\\N", agi::IGNORE_BLOCKS));
+	EXPECT_EQ(1, agi::CharacterCount("\\h", agi::IGNORE_BLOCKS));
+	EXPECT_EQ(0, agi::CharacterCount("\\h", agi::IGNORE_BLOCKS | agi::IGNORE_WHITESPACE));
+}
+
+TEST(lagi_character_count, ignore_blocks_ignores_drawings) {
+	EXPECT_EQ(0, agi::CharacterCount("{\\p1}m 10 10", agi::IGNORE_BLOCKS));
+}
+
 TEST(lagi_character_count, line_length) {
 	EXPECT_EQ(5, agi::MaxLineLength("hello", agi::IGNORE_NONE));
 	EXPECT_EQ(5, agi::MaxLineLength("hello\\Nasdf", agi::IGNORE_NONE));
