@@ -201,6 +201,7 @@ class SubsEditBox final : public wxPanel {
 	void CallCommand(const char *cmd_name);
 
 	void SetDurationField();
+	void SetSecondaryEditorFont();
 
 	SubsTextEditCtrl *edit_ctrl;
 	wxTextCtrl *secondary_editor;
