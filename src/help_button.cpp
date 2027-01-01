@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <string_view>
 
+// Keep this list sorted
 static std::string_view pages[][2] = {
 	{"Attachment Manager", "Attachment_Manager"},
 	{"Automation Manager", "Automation/Manager"},
@@ -51,8 +52,8 @@ static std::string_view pages[][2] = {
 	{"Properties", "Properties"},
 	{"Resample resolution", "Resolution_Resampler"},
 	{"Resolution and matrix", "Resolution_and_Matrix"},
-	{"Shift Times", "Shift_Times"},
 	{"Select Lines", "Select_Lines"},
+	{"Shift Times", "Shift_Times"},
 	{"Spell Checker", "Spell_Checker"},
 	{"Style Editor", "Styles"},
 	{"Styles Manager", "Styles"},
