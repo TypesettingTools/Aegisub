@@ -202,6 +202,7 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 	edit_ctrl->Bind(wxEVT_CHAR_HOOK, &SubsEditBox::OnKeyDown, this);
 
 	secondary_editor = new wxTextCtrl(this, -1, "", wxDefaultPosition, FromDIP(wxSize(300,50)), wxBORDER_SUNKEN | wxTE_MULTILINE | wxTE_READONLY);
+	SetSecondaryEditorFont();
 
 	main_sizer->Add(secondary_editor,1,wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM,3);
 	main_sizer->Add(edit_ctrl,1,wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM,3);
@@ -237,6 +238,8 @@ SubsEditBox::SubsEditBox(wxWindow *parent, agi::Context *context)
 		context->selectionController->AddActiveLineListener(&SubsEditBox::OnActiveLineChanged, this),
 		context->selectionController->AddSelectionListener(&SubsEditBox::OnSelectedSetChanged, this),
 		context->initialLineState->AddChangeListener(&SubsEditBox::OnLineInitialTextChanged, this),
+		OPT_SUB("Subtitle/Edit Box/Font Face", &SubsEditBox::SetSecondaryEditorFont, this),
+		OPT_SUB("Subtitle/Edit Box/Font Size", &SubsEditBox::SetSecondaryEditorFont, this),
 	 });
 
 	context->textSelectionController->SetControl(edit_ctrl);
@@ -629,6 +632,16 @@ void SubsEditBox::OnCommentChange(wxCommandEvent &evt) {
 void SubsEditBox::CallCommand(const char *cmd_name) {
 	cmd::call(cmd_name, c);
 	edit_ctrl->SetFocus();
+}
+
+void SubsEditBox::SetSecondaryEditorFont() {
+	wxFont font = *wxNORMAL_FONT;
+	font.SetEncoding(wxFONTENCODING_DEFAULT);
+	wxString fontname = FontFace("Subtitle/Edit Box");
+	if (!fontname.empty()) font.SetFaceName(fontname);
+	font.SetPointSize(OPT_GET("Subtitle/Edit Box/Font Size")->GetInt());
+
+	secondary_editor->SetFont(font);
 }
 
 void SubsEditBox::UpdateCharacterCount(std::string const& text) {
