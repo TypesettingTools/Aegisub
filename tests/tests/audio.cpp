@@ -443,6 +443,58 @@ TEST(lagi_audio, double_conversion) {
 		ASSERT_EQ(i + SHRT_MIN, samples[i]);
 }
 
+template<typename Float>
+class OutOfRangeFloatAudioProvider final : public agi::AudioProvider {
+	std::vector<Float> values;
+public:
+	explicit OutOfRangeFloatAudioProvider(std::vector<Float> vals) : values(std::move(vals)) {
+		channels = 1;
+		num_sample_frames = values.size();
+		decoded_sample_frames = num_sample_frames;
+		sample_rate = 48000;
+		bytes_per_sample = sizeof(Float);
+		float_samples = true;
+	}
+
+	void FillBuffer(void *buf, int64_t start, int64_t count) const override {
+		auto out = static_cast<Float *>(buf);
+		for (int64_t i = 0; i < count; ++i)
+			out[i] = values[start + i];
+	}
+};
+
+TEST(lagi_audio, float_conversion_clamps_out_of_range_samples) {
+	std::vector<float> input = {-100.0f, -1.2904f, -1.0001f, -1.0f, 0.0f, 1.0f, 1.0001f, 1.3111f, 100.0f};
+	auto provider = agi::CreateConvertAudioProvider(std::make_unique<OutOfRangeFloatAudioProvider<float>>(input));
+	int16_t samples[9]{};
+	provider->GetAudio(samples, 0, 9);
+	EXPECT_EQ(SHRT_MIN, samples[0]);
+	EXPECT_EQ(SHRT_MIN, samples[1]);
+	EXPECT_EQ(SHRT_MIN, samples[2]);
+	EXPECT_EQ(SHRT_MIN, samples[3]);
+	EXPECT_EQ(0, samples[4]);
+	EXPECT_EQ(SHRT_MAX, samples[5]);
+	EXPECT_EQ(SHRT_MAX, samples[6]);
+	EXPECT_EQ(SHRT_MAX, samples[7]);
+	EXPECT_EQ(SHRT_MAX, samples[8]);
+}
+
+TEST(lagi_audio, double_conversion_clamps_out_of_range_samples) {
+	std::vector<double> input = {-100.0, -1.2904, -1.0001, -1.0, 0.0, 1.0, 1.0001, 1.3111, 100.0};
+	auto provider = agi::CreateConvertAudioProvider(std::make_unique<OutOfRangeFloatAudioProvider<double>>(input));
+	int16_t samples[9]{};
+	provider->GetAudio(samples, 0, 9);
+	EXPECT_EQ(SHRT_MIN, samples[0]);
+	EXPECT_EQ(SHRT_MIN, samples[1]);
+	EXPECT_EQ(SHRT_MIN, samples[2]);
+	EXPECT_EQ(SHRT_MIN, samples[3]);
+	EXPECT_EQ(0, samples[4]);
+	EXPECT_EQ(SHRT_MAX, samples[5]);
+	EXPECT_EQ(SHRT_MAX, samples[6]);
+	EXPECT_EQ(SHRT_MAX, samples[7]);
+	EXPECT_EQ(SHRT_MAX, samples[8]);
+}
+
 TEST(lagi_audio, pcm_simple) {
 	auto path = agi::Path().Decode("?temp/pcm_simple");
 	{
