@@ -56,6 +56,9 @@
 #include <libaegisub/string.h>
 
 #include <algorithm>
+#include <ranges>
+#include <string_view>
+
 #include <boost/algorithm/string.hpp>
 #include <boost/regex.hpp>
 #include <boost/tokenizer.hpp>
@@ -167,9 +170,22 @@ struct parsed_line {
 			for (auto const& tag : ovr->Tags | reverse) {
 				if (tag.Name == tag_name || tag.Name == alt)
 					return &tag;
+				if (tag.Name == "\\r")
+					return nullptr;
 			}
 		}
 		return nullptr;
+	}
+
+	/// Get the name of the style used at a block, which \r can change
+	std::string get_style(int blockn) const {
+		for (auto ovr : blocks | sliced(0, blockn + 1) | reversed | agi::of_type<AssDialogueBlockOverride>()) {
+			for (auto const& tag : ovr->Tags | reversed) {
+				if (tag.Name == "\\r")
+					return tag.Params[0].Get<std::string>(line->Style);
+			}
+		}
+		return line->Style;
 	}
 
 	template<typename T>
@@ -246,12 +262,15 @@ struct parsed_line {
 		else if (ovr) {
 			std::string alt;
 			if (tag == "\\c") alt = "\\1c";
-			// Remove old of same
+			else if (tag == "\\1c") alt = "\\c";
+			// Remove old of same. Those before \r have no effect.
 			bool found = false;
-			for (size_t i = 0; i < ovr->Tags.size(); i++) {
+			auto first_it = std::ranges::find_if(ovr->Tags | std::views::reverse,
+				[](AssOverrideTag const& t) { return t.Name == "\\r"; }).base();
+			size_t const first = static_cast<size_t>(std::distance(ovr->Tags.begin(), first_it));
+			for (size_t i = first; i < ovr->Tags.size(); i++) {
 				std::string const& name = ovr->Tags[i].Name;
 				if (tag == name || alt == name) {
-					shift -= ((std::string)ovr->Tags[i]).size();
 					if (found) {
 						ovr->Tags.erase(ovr->Tags.begin() + i);
 						i--;
@@ -265,7 +284,9 @@ struct parsed_line {
 			if (!found)
 				ovr->AddTag(insert);
 
+			size_t const old_size = line->Text.get().size();
 			line->UpdateText(blocks);
+			shift = static_cast<int>(line->Text.get().size() - old_size);
 		}
 		else
 			assert(false);
@@ -311,15 +332,25 @@ void update_lines(const agi::Context *c, wxString const& undo_msg, Func&& f) {
 		c->textSelectionController->SetSelection(sel_start + active_sel_shift, sel_end + active_sel_shift);
 }
 
+/// Get the style used at a block
+AssStyle const& get_style(const agi::Context *c, parsed_line const& line, int blockn) {
+	static const AssStyle default_style;
+	auto find = [&](std::string_view name) -> AssStyle const * {
+		while (name.starts_with('*')) name.remove_prefix(1);
+		return c->ass->GetStyle(std::string(name));
+	};
+	AssStyle const *style = find(line.get_style(blockn));
+	if (!style) style = find(line.line->Style.get());
+	if (!style) style = c->ass->GetStyle("Default");
+	return style ? *style : default_style;
+}
+
 void toggle_override_tag(const agi::Context *c, bool (AssStyle::*field), const char *tag, wxString const& undo_msg) {
 	update_lines(c, undo_msg, [&](AssDialogue *line, int sel_start, int sel_end, int norm_sel_start, int norm_sel_end) {
-		AssStyle const* const style = c->ass->GetStyle(line->Style);
-		bool state = style ? style->*field : AssStyle().*field;
-
 		parsed_line parsed(line);
 		int blockn = parsed.block_at_pos(norm_sel_start);
 
-		state = parsed.get_value(blockn, state, tag);
+		bool state = parsed.get_value(blockn, get_style(c, parsed, blockn).*field, tag);
 
 		int shift = parsed.set_tag(tag, state ? "0" : "1", norm_sel_start, sel_start);
 		if (sel_start != sel_end)
@@ -339,11 +370,9 @@ void show_color_picker(const agi::Context *c, agi::Color (AssStyle::*field), con
 	using line_info = std::pair<agi::Color, parsed_line>;
 	std::vector<line_info> lines;
 	for (auto line : sel) {
-		AssStyle const* const style = c->ass->GetStyle(line->Style);
-		agi::Color color = (style ? style->*field : AssStyle().*field);
-
 		parsed_line parsed(line);
 		int blockn = parsed.block_at_pos(norm_sel_start);
+		agi::Color color = get_style(c, parsed, blockn).*field;
 
 		int a = parsed.get_value(blockn, (int)color.a, alpha, "\\alpha");
 		color = parsed.get_value(blockn, color, tag, alt);
@@ -489,19 +518,15 @@ struct edit_font final : public Command {
 
 		auto font_for_line = [&](parsed_line const& line) -> wxFont {
 			const int blockn = line.block_at_pos(insertion_point);
-
-			const AssStyle *style = c->ass->GetStyle(line.line->Style);
-			const AssStyle default_style;
-			if (!style)
-				style = &default_style;
+			AssStyle const& style = get_style(c, line, blockn);
 
 			return wxFont(
-				line.get_value(blockn, (int)style->fontsize, "\\fs"),
+				line.get_value(blockn, (int)style.fontsize, "\\fs"),
 				wxFONTFAMILY_DEFAULT,
-				line.get_value(blockn, style->italic, "\\i") ? wxFONTSTYLE_ITALIC : wxFONTSTYLE_NORMAL,
-				line.get_value(blockn, style->bold, "\\b") ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL,
-				line.get_value(blockn, style->underline, "\\u"),
-				to_wx(line.get_value(blockn, style->font, "\\fn")));
+				line.get_value(blockn, style.italic, "\\i") ? wxFONTSTYLE_ITALIC : wxFONTSTYLE_NORMAL,
+				line.get_value(blockn, style.bold, "\\b") ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL,
+				line.get_value(blockn, style.underline, "\\u"),
+				to_wx(line.get_value(blockn, style.font, "\\fn")));
 		};
 
 		const wxFont initial = font_for_line(active);
