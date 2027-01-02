@@ -77,7 +77,7 @@ jobs:
             buildtype: release
             args: -Db_pch=false
           - name: macOS x86_64 Release
-            os: macos-15
+            os: macos-latest
             sccache-key: macos-x86_64-clang
             cross_args: --cross-file tools/macos-release.ini --cross-file tools/macos-x86_64.ini --cross-file tools/sccache.ini
             buildtype: release
@@ -111,18 +111,18 @@ jobs:
               -Dzlib:tests=disabled
               --force-fallback-for=boost,wxWidgets,libass,zlib,freetype2,fribidi,harfbuzz,ffms2,libavformat,libavcodec,libswscale,libavutil,libswresample,dav1d,hunspell,uchardet,icu-uc,icu-i18n,libcurl
           - name: macOS arm64 Debug
-            os: macos-15
+            os: macos-latest
             sccache-key: macos-arm64-clang
             buildtype: debugoptimized
             args: >-
               -Db_pch=false
-              -Dmacos_deployment_target=15.0
+              -Dmacos_deployment_target=26.0
               -Dbuild_osx_bundle=false
               -Dfftw3=enabled
               -Dlibpulse=disabled
               -Dopenal=enabled
           - name: macOS arm64 Release
-            os: macos-15
+            os: macos-latest
             sccache-key: macos-arm64-clang
             native_args: --native-file tools/macos-release.ini
             buildtype: release

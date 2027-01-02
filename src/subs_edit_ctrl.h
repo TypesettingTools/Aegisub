@@ -91,6 +91,9 @@ class SubsTextEditCtrl final : public wxStyledTextCtrl, private agi::signal::Con
 	void OnSetThesLanguage(wxCommandEvent &event);
 	void OnLoseFocus(wxFocusEvent &event);
 	void OnKeyDown(wxKeyEvent &event);
+#ifdef __WXOSX_COCOA__
+	bool TryBefore(wxEvent &event) override;
+#endif
 
 	void SetSyntaxStyle(int id, wxFont &font, std::string const& name, wxColor const& default_background);
 	void Subscribe(std::string const& name);

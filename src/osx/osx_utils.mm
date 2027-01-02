@@ -95,4 +95,10 @@ void hide_other_applications() {
 void show_all_applications() {
     [NSApp unhideAllApplications:nil];
 }
+
+bool is_composing_text(wxWindow *window) {
+	NSView *view = window->GetHandle();
+	return [view conformsToProtocol:@protocol(NSTextInputClient)]
+		&& [(id<NSTextInputClient>)view hasMarkedText];
+}
 }

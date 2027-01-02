@@ -168,10 +168,6 @@ if host_machine.system() == 'darwin'
         'osx/screenpicker.mm',
     )
 
-    if conf.get('WITH_INTERNAL_WXWIDGETS', 0) != 0
-        aegisub_src += files('osx/scintilla_ime.mm')
-    endif
-
 elif host_machine.system() == 'windows'
     aegisub_src += files(
         'avisynth_wrap.cpp',
